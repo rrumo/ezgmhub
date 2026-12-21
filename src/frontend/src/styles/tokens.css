@@ -1,0 +1,62 @@
+/* ─────────────── ezgmhub monochrome design tokens ─────────────── */
+:root,
+html[data-scheme="dark"] {
+  --font: 'Pretendard', -apple-system, 'Segoe UI Variable', 'Malgun Gothic', sans-serif;
+  --bg: #0a0a0a;
+  --panel: #141414;
+  --bg-elev: #1c1c1c;
+  --fg: #f5f5f5;
+  --fg2: #a0a0a0;
+  --accent: #ffffff;
+  --accent-fg: #0a0a0a;
+  --focus: #ffffff;
+  --border: rgba(255, 255, 255, 0.11);
+  --row: rgba(255, 255, 255, 0.04);
+  --row-line: rgba(255, 255, 255, 0.09);
+  --row-hover: rgba(255, 255, 255, 0.07);
+  --row-focus-bg: rgba(255, 255, 255, 0.12);
+  --row-focus-fg: #ffffff;
+  --radius: 10px;
+  --track: rgba(255, 255, 255, 0.18);
+  --ok: #3ccf7a;
+  --warn: #f5b13d;
+  --bad: #ff5a4f;
+  --glyph-bolt: #0a0a0a;
+  --scrim: rgba(0, 0, 0, 0.65);
+  --shadow: rgba(0, 0, 0, 0.45);
+  --grid-dot: rgba(255, 255, 255, 0.045);
+  --art-wash-top: rgba(10, 10, 10, 0.84);
+  --art-wash-mid: rgba(10, 10, 10, 0.52);
+  --art-wash-bot: rgba(10, 10, 10, 0.96);
+  --art-wash-side: rgba(10, 10, 10, 0.78);
+  --np-bottom: 62px;
+}
+
+html[data-scheme="light"] {
+  --bg: #f6f6f6;
+  --panel: #ffffff;
+  --bg-elev: #ececec;
+  --fg: #0d0d0d;
+  --fg2: #595959;
+  --accent: #0d0d0d;
+  --accent-fg: #ffffff;
+  --focus: #0d0d0d;
+  --border: rgba(0, 0, 0, 0.10);
+  --row: rgba(0, 0, 0, 0.03);
+  --row-line: rgba(0, 0, 0, 0.08);
+  --row-hover: rgba(0, 0, 0, 0.055);
+  --row-focus-bg: rgba(0, 0, 0, 0.08);
+  --row-focus-fg: #0d0d0d;
+  --track: rgba(0, 0, 0, 0.16);
+  --ok: #168a4b;
+  --warn: #b87400;
+  --bad: #d1342f;
+  --glyph-bolt: #ffffff;
+  --scrim: rgba(0, 0, 0, 0.42);
+  --shadow: rgba(0, 0, 0, 0.16);
+  --grid-dot: rgba(0, 0, 0, 0.055);
+  --art-wash-top: rgba(246, 246, 246, 0.88);
+  --art-wash-mid: rgba(246, 246, 246, 0.68);
+  --art-wash-bot: rgba(246, 246, 246, 0.97);
+  --art-wash-side: rgba(246, 246, 246, 0.82);
+}

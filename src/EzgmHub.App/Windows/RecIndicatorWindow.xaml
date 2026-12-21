@@ -1,0 +1,24 @@
+<Window x:Class="EzgmHub.Windows.RecIndicatorWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="AYANova Indicator"
+        SizeToContent="WidthAndHeight"
+        WindowStyle="None"
+        AllowsTransparency="True"
+        Background="Transparent"
+        Topmost="True"
+        ShowInTaskbar="False"
+        ShowActivated="False"
+        IsHitTestVisible="False">
+    <StackPanel Margin="12" Orientation="Vertical" HorizontalAlignment="Right">
+        <Border x:Name="RecPill" Visibility="Collapsed" CornerRadius="999" Background="#DC18181D" BorderBrush="#FFFF455B" BorderThickness="1" Padding="12,5" Margin="0,0,0,6">
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <Ellipse Width="8" Height="8" Fill="#FFFF455B" Margin="0,0,7,0" />
+                <TextBlock x:Name="RecText" FontFamily="Consolas, Pretendard" FontSize="12" FontWeight="Bold" Foreground="White" Text="REC 00:00" />
+            </StackPanel>
+        </Border>
+        <Border x:Name="ToastPill" Visibility="Collapsed" CornerRadius="12" Background="#E6161822" BorderBrush="#55FFFFFF" BorderThickness="1" Padding="14,8">
+            <TextBlock x:Name="ToastText" FontFamily="Pretendard, Malgun Gothic" FontSize="12.5" FontWeight="SemiBold" Foreground="White" Text="ezgmhub" />
+        </Border>
+    </StackPanel>
+</Window>

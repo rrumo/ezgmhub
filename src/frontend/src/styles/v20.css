@@ -1,0 +1,51 @@
+/* ───────────── shared menu, sheet, library, and poster surfaces ───────────── */
+.sec-title { font: 700 26px/1.2 var(--font); letter-spacing: -0.02em; }
+.sec-title-icon { width: 26px; height: 26px; }
+.sys-group-title { font-size: 14px; font-weight: 700; color: var(--fg); padding: 0 4px 6px; }
+.sys-label { font-size: 15px; }
+
+.sec-nav-item { position: relative; transition: transform .16s cubic-bezier(.22,1,.36,1), background .14s, color .14s; }
+.sec-nav-item::before { content: ''; position: absolute; left: 4px; top: 50%; width: 3px; height: 18px; margin-top: -9px; border-radius: 4px; background: var(--accent); transform: scaleY(0); transition: transform .2s cubic-bezier(.22,1,.36,1); }
+.sec-nav-item[aria-current="page"]::before { transform: scaleY(1); }
+.sec-nav-item:focus-visible, .sec-nav-item[data-pad-focus="true"]:focus { transform: translateX(3px); }
+
+.sec-scroll .sys-section > * { animation: sec-in .28s cubic-bezier(.22,1,.36,1) backwards; }
+.sec-scroll .sys-section > :nth-child(2) { animation-delay: .025s; }
+.sec-scroll .sys-section > :nth-child(3) { animation-delay: .05s; }
+.sec-scroll .sys-section > :nth-child(n+4) { animation-delay: .075s; }
+@keyframes sec-in { from { opacity: 0; transform: translateY(10px); } }
+
+/* game options sheet */
+.sheet { border-radius: 20px; box-shadow: 0 30px 80px var(--shadow); }
+.sheet-head { gap: 18px; padding: 20px 22px 14px; }
+.sheet-art { width: 184px; height: 86px; border-radius: 12px; box-shadow: 0 8px 20px var(--shadow); }
+.sheet-title h2 { font: 700 22px/1.25 var(--font); letter-spacing: -0.015em; }
+
+/* library grid */
+.lib-head h2 { font: 700 28px/1.2 var(--font); letter-spacing: -0.025em; }
+.lib-grid { grid-template-columns: repeat(auto-fill, minmax(164px, 1fr)); gap: 22px 18px; padding-top: 24px; scroll-padding: 24px 0; }
+.lib-grid[data-art="header"] { grid-template-columns: repeat(auto-fill, minmax(236px, 1fr)); }
+.lib-art { border-radius: max(var(--radius), 10px); box-shadow: 0 8px 18px var(--shadow); transition: transform .22s cubic-bezier(.22,1,.36,1); }
+.lib-tile:hover .lib-art { transform: translateY(-3px); }
+.lib-tile:focus-visible .lib-art, .lib-tile[data-pad-focus="true"]:focus .lib-art { transform: translateY(-4px) scale(1.03); }
+.lib-name { font-weight: 600; }
+
+/* toasts */
+.toast { display: flex; align-items: center; gap: 11px; border-radius: 14px; padding: 12px 16px; box-shadow: 0 16px 40px var(--shadow); }
+.toast::before { content: ''; flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
+.toast[data-tone="error"]::before { background: var(--bad); }
+.toast[data-tone="success"]::before { background: var(--ok); }
+
+/* generated icon posters for games without store artwork */
+.art[data-poster] { container-type: size; }
+.art-poster { padding: 0; overflow: hidden; }
+.art-poster i { position: absolute; inset: -30%; background: center / cover; filter: blur(28px) saturate(0.4) brightness(.72); }
+.art-poster img { position: relative; width: min(56cqw, 72cqh, 256px); height: min(56cqw, 72cqh, 256px); object-fit: contain; filter: drop-shadow(0 6px 14px rgba(0,0,0,.45)); }
+.art-fallback.art-poster span { position: absolute; left: 8%; right: 8%; bottom: 7%; }
+@container (max-height: 180px) { .art-fallback.art-poster span { display: none; } }
+.art[data-kind="hero"] .art-poster img, .art[data-kind="hero"] .art-fallback.art-poster span { display: none; }
+
+.win-buttons button:focus-visible, .win-buttons button[data-pad-focus="true"]:focus { outline-offset: -3px; }
+.lib-art .art-fallback.art-poster span { display: none; }
+.lib-tile { content-visibility: auto; contain-intrinsic-size: auto 290px; overflow-clip-margin: 18px; }
+.lib-grid[data-art="header"] .lib-tile { contain-intrinsic-size: auto 170px; }

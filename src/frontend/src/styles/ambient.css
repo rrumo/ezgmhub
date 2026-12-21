@@ -1,0 +1,10 @@
+/* ───────────── ambient motion & power gating ───────────── */
+html[data-ambient="off"] .np-live::after,
+html[data-ambient="off"] .autotune-now svg {
+  animation: none !important;
+}
+
+.shell[data-mode="section"] .hub-bg-grid,
+html[data-covered] .shell .hub-bg-grid {
+  transition: none;
+}

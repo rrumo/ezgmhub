@@ -1,0 +1,100 @@
+/* ───────────── motion polish, blurb, power pulse, view transitions, glide ring ───────────── */
+
+/* shared game description block */
+.blurb { display: flex; flex-direction: column; gap: 6px; min-width: 0; animation: blurb-in .28s cubic-bezier(.2,.8,.2,1) both; }
+@keyframes blurb-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+.blurb-tags { display: flex; flex-wrap: wrap; gap: 6px; }
+.blurb-tag {
+  display: inline-flex; align-items: center; height: 23px; padding: 0 9px; border-radius: 6px; white-space: nowrap;
+  font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums;
+  background: var(--row); box-shadow: inset 0 0 0 1px var(--border);
+}
+.blurb-tag[data-tone="ko"] { background: var(--accent); color: var(--accent-fg); box-shadow: none; }
+.blurb-text {
+  font-size: clamp(13px, 1.7vh, 15px); line-height: 1.55; max-width: 66ch; text-wrap: pretty; word-break: keep-all; overflow-wrap: anywhere;
+  display: -webkit-box; -webkit-line-clamp: var(--blurb-lines, 3); -webkit-box-orient: vertical; overflow: hidden;
+}
+
+/* cross-fading hero art */
+.hero-layer { background: none !important; }
+.hero-layer > img { transition-duration: .65s; }
+
+/* charger in / battery low pulse */
+.power-pulse { position: fixed; inset: auto 0 0 0; height: 0; z-index: 85; pointer-events: none; }
+.power-pulse-edge {
+  position: absolute; left: 0; right: 0; bottom: 0; height: 3px; transform-origin: left; transform: scaleX(0);
+  background: linear-gradient(90deg, transparent, var(--ok) 20%, var(--fg) 50%, var(--ok) 80%, transparent);
+  animation: edge-sweep 2.6s cubic-bezier(.2,.8,.2,1) forwards;
+}
+.power-pulse[data-kind="low"] .power-pulse-edge {
+  background: linear-gradient(90deg, transparent, var(--bad) 20%, var(--fg) 50%, var(--bad) 80%, transparent);
+}
+@keyframes edge-sweep { 0% { transform: scaleX(0); opacity: 1; } 45% { transform: scaleX(1); opacity: 1; } 100% { transform: scaleX(1); opacity: 0; } }
+.power-pulse-chip {
+  position: absolute; left: 50%; bottom: 26px; translate: -50% 0; display: inline-flex; align-items: center; gap: 8px; padding: 9px 16px; border-radius: 99px;
+  background: var(--panel); color: var(--fg); border: 1px solid var(--border); font: 700 13.5px/1 var(--font); white-space: nowrap; box-shadow: 0 10px 30px var(--shadow);
+  animation: chip-pop 2.6s cubic-bezier(.2,.8,.2,1) forwards;
+}
+.power-pulse-chip svg { width: 16px; height: 16px; color: var(--ok); }
+.power-pulse[data-kind="low"] .power-pulse-chip svg { color: var(--bad); }
+@keyframes chip-pop { 0% { opacity: 0; transform: translateY(10px) scale(.96); } 12%, 78% { opacity: 1; transform: none; } 100% { opacity: 0; transform: translateY(4px); } }
+
+/* playing-now live dot */
+.np-live { position: relative; display: inline-block; flex: none; }
+.np-live::after { content: ''; position: absolute; inset: 0; border-radius: 50%; background: var(--ok); animation: ping 2s ease-out infinite; will-change: transform, opacity; }
+@keyframes ping { 0% { transform: scale(1); opacity: .65; } 75%, 100% { transform: scale(2.8); opacity: 0; } }
+
+/* game options & launch descriptions */
+.opt-blurb { padding: 2px 4px 4px; color: var(--fg); }
+.opt-blurb .blurb-text { color: var(--fg2); max-width: none; }
+.launch-desc { max-width: 62ch; font-size: clamp(13.5px, 1.8vh, 15.5px); line-height: 1.55; color: rgba(245,245,245,.72); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; word-break: keep-all; }
+
+/* D-pad edge bump feedback */
+[data-bump="down"] { animation: nav-bump-y .24s cubic-bezier(.3,.7,.4,1); --bump: 3px; }
+[data-bump="up"] { animation: nav-bump-y .24s cubic-bezier(.3,.7,.4,1); --bump: -3px; }
+[data-bump="right"] { animation: nav-bump-x .24s cubic-bezier(.3,.7,.4,1); --bump: 3px; }
+[data-bump="left"] { animation: nav-bump-x .24s cubic-bezier(.3,.7,.4,1); --bump: -3px; }
+@keyframes nav-bump-y { 30% { translate: 0 var(--bump); } 65% { translate: 0 calc(var(--bump) * -.35); } }
+@keyframes nav-bump-x { 30% { translate: var(--bump) 0; } 65% { translate: calc(var(--bump) * -.35) 0; } }
+
+/* View Transitions */
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: .24s; animation-timing-function: cubic-bezier(.2,.8,.2,1); }
+html[data-vt="open"]::view-transition-old(root) { animation-name: vt-fade-out, vt-shrink; }
+html[data-vt="open"]::view-transition-new(root) { animation-name: vt-fade-in, vt-settle-in; }
+html[data-vt="close"]::view-transition-old(root) { animation-name: vt-fade-out, vt-grow-out; }
+html[data-vt="close"]::view-transition-new(root) { animation-name: vt-fade-in, vt-settle-back; }
+@keyframes vt-fade-in { from { opacity: 0; } }
+@keyframes vt-fade-out { to { opacity: 0; } }
+@keyframes vt-shrink { to { transform: scale(.985); } }
+@keyframes vt-settle-in { from { transform: scale(1.015); } }
+@keyframes vt-grow-out { to { transform: scale(1.015); } }
+@keyframes vt-settle-back { from { transform: scale(.985); } }
+
+/* optional subtle game art tint */
+.tint-glow { position: fixed; inset: 0; z-index: 1; pointer-events: none; transition: opacity .5s ease; }
+.tint-glow[data-hidden] { opacity: 0; }
+.tint-glow i {
+  position: absolute; inset: 0; opacity: 0; transition: opacity 1.1s cubic-bezier(.4,0,.2,1);
+  background:
+    radial-gradient(46vmax 38vmax at 0% 100%, color-mix(in srgb, var(--g, transparent) var(--tint-a, 14%), transparent), transparent 70%),
+    radial-gradient(40vmax 30vmax at 100% 0%, color-mix(in srgb, var(--g, transparent) calc(var(--tint-a, 14%) * .65), transparent), transparent 70%);
+}
+.tint-glow i[data-on] { opacity: 1; }
+html[data-scheme="light"] .tint-glow { --tint-a: 9%; }
+
+.sec-loading { min-height: 60vh; }
+
+/* gliding focus ring in menu lists */
+.sec-scroll, .qs-scroll { position: relative; }
+.focus-glide {
+  position: absolute; left: 0; top: 0; width: 0; height: 0; z-index: 3; pointer-events: none; opacity: 0;
+  box-shadow: inset 0 0 0 2px var(--focus);
+  transition: transform .16s cubic-bezier(.2,.8,.2,1), width .16s cubic-bezier(.2,.8,.2,1), height .16s cubic-bezier(.2,.8,.2,1), opacity .12s;
+  will-change: transform;
+}
+[data-glide="on"] > .focus-glide { opacity: 1; }
+[data-glide="on"] :is(button.sys-row, .qs-row, .qs-tile)[data-pad-focus="true"]:focus { box-shadow: none; outline: none; animation: none; }
+html[data-motion="reduce"] .focus-glide { transition: opacity .12s; }
+
+/* offscreen group optimization */
+.sys-section > .sys-group { content-visibility: auto; contain-intrinsic-size: auto 180px; padding: 8px; margin: -8px; }

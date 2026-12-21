@@ -1,0 +1,52 @@
+# .NET build artifacts
+bin/
+obj/
+*.pdb
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+.vs/
+TestResults/
+
+# Release & packaging outputs
+dist/
+out/
+publish/
+
+# Frontend (Node / Vite / TypeScript)
+node_modules/
+wwwroot/
+src/EzgmHub.App/wwwroot/
+src/frontend/dist/
+*.tsbuildinfo
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+.pytest_cache/
+
+# Logs & local diagnostics
+logs/
+*.log
+qa/
+
+# Local secrets & machine-specific configuration
+*.local.json
+.env
+.env.*
+!.env.example
+
+# Editor & OS files
+.vscode/
+.idea/
+.claude/
+Thumbs.db
+Desktop.ini
+.DS_Store

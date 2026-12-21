@@ -1,0 +1,34 @@
+/* ───────────── home backdrop & game stats ───────────── */
+.home-art { position: absolute; inset: 0; z-index: 0; overflow: hidden; pointer-events: none; }
+.home-art .home-art-img { position: absolute; inset: 0; width: 100%; height: 100%; animation: home-art-in .65s ease-out; filter: grayscale(0.55) contrast(1.04); }
+.home-art .art-poster i { filter: blur(70px) grayscale(0.6) brightness(.75); }
+.home-art::after { content: ''; position: absolute; inset: 0; z-index: 5; }
+@keyframes home-art-in { from { opacity: 0; transform: scale(1.03); } }
+@keyframes home-rise { from { opacity: 0; transform: translateY(12px); } }
+
+.shell-hub .home-art { opacity: 0.34; }
+html[data-scheme="light"] .shell-hub .home-art { opacity: 0.16; }
+
+.shell-hub .home-art::after {
+  background:
+    linear-gradient(180deg, var(--art-wash-top) 0%, var(--art-wash-mid) 36%, var(--art-wash-bot) 78%, var(--bg) 100%),
+    linear-gradient(90deg, var(--art-wash-side) 0%, transparent 66%);
+}
+
+.hub-info > * { animation: home-rise .36s cubic-bezier(.22,1,.36,1) backwards; }
+.hub-info > :nth-child(2) { animation-delay: .035s; }
+.hub-info > :nth-child(n+3) { animation-delay: .07s; }
+
+.game-stats { display: flex; flex-wrap: wrap; gap: 10px; margin: 14px 0 0; }
+.game-stats div {
+  min-width: 112px;
+  padding: 9px 14px;
+  border-radius: 8px;
+  background: var(--row);
+  border: 1px solid var(--border);
+  border-top: 2px solid var(--fg);
+}
+.game-stats dt { font-size: 11.5px; color: var(--fg2); }
+.game-stats dd { margin: 3px 0 0; font-size: 16px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--fg); }
+
+.hub-tile[data-active="true"] .art-fallback.art-poster span { display: none; }
