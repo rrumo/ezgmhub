@@ -86,14 +86,17 @@
 .hub-function {
   display: flex;
   gap: 4px;
-  justify-content: center;
+  justify-content: safe center;
+  overflow-x: auto;
+  scrollbar-width: none;
   padding: clamp(2px, 0.8vh, 8px) 0 0;
   flex: none;
 }
 
 .hub-fn {
   position: relative;
-  min-width: 68px;
+  flex: none;
+  min-width: clamp(56px, 7.2vw, 80px);
   height: clamp(50px, 7.6vh, 64px);
   padding: 6px 10px 4px;
   display: flex;
@@ -113,10 +116,10 @@
 }
 
 .hub-fn span {
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   white-space: nowrap;
-  opacity: 0.72;
+  opacity: .94;
   transition: opacity .15s;
 }
 
@@ -221,36 +224,13 @@
   fill: currentColor;
 }
 
-.hub-tile-lib {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  background: var(--row);
-  border: 1px solid var(--border);
-  color: var(--fg);
-  font-size: 12.5px;
-  font-weight: 600;
-}
-
-.hub-tile-lib svg {
-  width: 28px;
-  height: 28px;
-  stroke-width: 1.4;
-}
-
-.hub-tile-lib:focus-visible,
-.hub-tile-lib[data-pad-focus="true"]:focus {
-  box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--focus), 0 12px 28px rgba(0, 0, 0, 0.38);
-}
-
 /* lower game info area */
 .hub-info {
   margin-top: clamp(2px, 0.8vh, 8px);
   min-height: 0;
   flex: 1 1 auto;
-  overflow: hidden;
+  overflow: hidden auto;
+  scrollbar-width: thin;
 }
 
 .hub-info h1 {
@@ -262,7 +242,11 @@
   text-overflow: ellipsis;
 }
 
+.hub-meta:empty { display: none; }
 .hub-meta {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-size: clamp(13px, 1.8vh, 14.5px);
   color: var(--fg2);
   margin-top: 4px;
@@ -328,7 +312,22 @@
   background: color-mix(in srgb, var(--bg) 92%, transparent);
 }
 
+.hub-back {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: var(--radius);
+  background: var(--row);
+}
+.hub-back:hover { background: var(--row-hover); }
+.hub-back:focus-visible, .hub-back[data-pad-focus="true"]:focus { outline: 2px solid var(--focus); }
+.hub-back svg { width: 21px; height: 21px; }
+
 .hub-settings-head {
+  display: flex;
+  gap: 14px;
+  align-items: center;
   padding: 8px 0 12px;
   border-bottom: 1px solid var(--border);
   flex: none;
@@ -343,10 +342,12 @@
   flex: 1;
   min-height: 0;
   display: grid;
-  grid-template-columns: 210px 1fr;
+  grid-template-columns: clamp(158px, 18vw, 210px) minmax(0, 1fr);
   gap: 24px;
   padding-top: 14px;
 }
+
+.hub-sec-nav { overflow-y: auto; min-height: 0; padding-right: 4px; }
 
 .hub-sec-nav .sec-nav-item {
   border-radius: 8px;
@@ -422,4 +423,21 @@
   .hub-blurb .blurb-text {
     -webkit-line-clamp: 1;
   }
+}
+
+@media (max-width: 900px) {
+  .hub-function { gap: 2px; }
+  .hub-fn { padding-inline: 6px; }
+  .hub-fn span { font-size: 11.5px; }
+  .hub-status-right { min-width: 0; margin-left: 12px; }
+  .hub-settings-body { gap: 12px; }
+  .hub-sec-nav .sec-nav-item { gap: 8px; padding-inline: 10px; }
+}
+
+@media (max-height: 570px) {
+  .hub-row { padding-top: 10px; }
+  .hub-tile { width: 84px; height: 84px; }
+  .hub-tile[data-active="true"] { width: 116px; height: 116px; }
+  .hub-info h1 { font-size: 24px; }
+  .hub-settings-head { padding-block: 4px; }
 }

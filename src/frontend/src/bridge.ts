@@ -19,6 +19,13 @@ type PendingCall = {
 };
 
 const pending = new Map<string, PendingCall>();
+// Only an idle home page is safe for the native host to discard.
+export function idleHomeSelection(): string | null {
+  if (pending.size || !document.querySelector('.hub-home') ||
+      document.querySelector('[role="dialog"], [data-nav-root], .launch, .drop-hint, .boot')) return null;
+  return document.querySelector<HTMLElement>('.hub-tile[data-active="true"]')?.dataset.gameId ?? '';
+}
+
 const listeners = new Map<string, Set<(data: any) => void>>();
 let seq = 0;
 let initialized = false;
@@ -71,7 +78,7 @@ export async function rpc<T = any>(method: string, params?: any): Promise<T> {
     return mockRpc(method, params) as Promise<T>;
   }
   const id = `req_${++seq}_${Date.now()}`;
-  const timeoutMs = SLOW.has(method) ? 600_000 : MEDIUM.has(method) ? 120_000 : 30_000;
+  const timeoutMs = method === 'tools.install' || method === 'update.apply' ? 1_260_000 : SLOW.has(method) ? 600_000 : MEDIUM.has(method) ? 120_000 : 30_000;
   return new Promise<T>((resolve, reject) => {
     const timer = window.setTimeout(() => {
       if (pending.has(id)) {

@@ -49,3 +49,13 @@
 .lib-art .art-fallback.art-poster span { display: none; }
 .lib-tile { content-visibility: auto; contain-intrinsic-size: auto 290px; overflow-clip-margin: 18px; }
 .lib-grid[data-art="header"] .lib-tile { contain-intrinsic-size: auto 170px; }
+
+.lib-filters button { max-width: 70vw; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 900px) {
+  .lib-head { gap: 8px; padding: 12px 18px 8px; }
+  .lib-head h2 { font-size: 22px; }
+  .lib-sort { margin-left: 0; }
+  .lib-sort button { padding-inline: 9px; }
+  .lib-filters, .lib-grid { padding-inline: 18px; }
+  .lib-grid { grid-template-columns: repeat(auto-fill, minmax(136px, 1fr)); gap: 18px 14px; }
+}

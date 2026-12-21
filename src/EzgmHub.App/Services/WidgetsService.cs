@@ -12,9 +12,11 @@ namespace EzgmHub.Services;
 public sealed class WidgetsService : IDisposable
 {
     private readonly ConfigService _config;
-    private readonly HttpClient _http = new() { Timeout = TimeSpan.FromSeconds(10) };
-    private (string City, DateTime At, object? Data) _weather;
-    private (string Url, DateTime At, object? Data) _calendar;
+    private readonly HttpClient _http = new() { Timeout = TimeSpan.FromSeconds(10), MaxResponseContentBufferSize = 16 * 1024 * 1024 };
+    // Publish the cache key, timestamp and payload together across concurrent requests.
+    private sealed record CacheEntry(string Key, DateTime At, object? Data);
+    private volatile CacheEntry? _weather;
+    private volatile CacheEntry? _calendar;
 
     public WidgetsService(ConfigService config)
     {
@@ -41,8 +43,8 @@ public sealed class WidgetsService : IDisposable
 
     private async Task<object?> GetWeatherAsync(string city)
     {
-        var cachedWeather = _weather; // one read: the tuple is written from concurrent requests
-        if (cachedWeather.City == city && (DateTime.UtcNow - cachedWeather.At).TotalMinutes < 30) return cachedWeather.Data;
+        var cachedWeather = _weather;
+        if (cachedWeather != null && cachedWeather.Key == city && (DateTime.UtcNow - cachedWeather.At).TotalMinutes < 30) return cachedWeather.Data;
         var geo = await _http.GetStringAsync($"https://geocoding-api.open-meteo.com/v1/search?name={Uri.EscapeDataString(city)}&count=1&language=ko");
         using var g = JsonDocument.Parse(geo);
         if (!g.RootElement.TryGetProperty("results", out var results) || results.GetArrayLength() == 0)
@@ -66,7 +68,7 @@ public sealed class WidgetsService : IDisposable
             isDay = cur.GetProperty("is_day").GetInt32() == 1,
             text = Describe(code),
         };
-        _weather = (city, DateTime.UtcNow, data);
+        _weather = new(city, DateTime.UtcNow, data);
         return data;
     }
 
@@ -88,17 +90,19 @@ public sealed class WidgetsService : IDisposable
     private async Task<object?> GetNextEventAsync(string url)
     {
         var cached = _calendar;
-        if (cached.Url == url && (DateTime.UtcNow - cached.At).TotalMinutes < 15) return cached.Data;
+        if (cached != null && cached.Key == url && (DateTime.UtcNow - cached.At).TotalMinutes < 15) return cached.Data;
         string cacheKey = url;
         // Cache under the URL as typed: storing the rewritten https:// form meant webcal links never hit the cache.
         if (url.StartsWith("webcal://", StringComparison.OrdinalIgnoreCase)) url = "https://" + url[9..];
         if (!url.StartsWith("https://", StringComparison.OrdinalIgnoreCase) && !url.StartsWith("http://", StringComparison.OrdinalIgnoreCase))
             return new { error = "iCal 주소는 https:// 또는 webcal:// 로 시작해야 합니다" };
-        var ics = await _http.GetStringAsync(url);
+        var ics = await _http.GetStringAsync(url).ConfigureAwait(false);
         ics = Regex.Replace(ics, @"\r?\n[ \t]", ""); // unfold continued lines
         DateTime now = DateTime.Now;
         (DateTime Start, string Summary, bool AllDay)? best = null;
-        foreach (Match ev in Regex.Matches(ics, @"BEGIN:VEVENT(.*?)END:VEVENT", RegexOptions.Singleline))
+        // MatchCollection retains all past events. Keep only the current event and the best candidate.
+        for (var ev = Regex.Match(ics, @"BEGIN:VEVENT(.*?)END:VEVENT", RegexOptions.Singleline | RegexOptions.NonBacktracking);
+             ev.Success; ev = ev.NextMatch())
         {
             var body = ev.Groups[1].Value;
             var dt = Regex.Match(body, @"DTSTART(?<p>[^:\r\n]*):(?<v>[0-9TZ]+)");
@@ -127,7 +131,7 @@ public sealed class WidgetsService : IDisposable
             startIso = best.Value.Start.ToString("O"),
             allDay = best.Value.AllDay,
         };
-        _calendar = (cacheKey, DateTime.UtcNow, data);
+        _calendar = new(cacheKey, DateTime.UtcNow, data);
         return data;
     }
 

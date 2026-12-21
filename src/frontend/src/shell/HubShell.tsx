@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { LayoutGrid, Play, Search, SlidersHorizontal } from 'lucide-react';
+import { ArrowLeft, LayoutGrid, Play, Search, SlidersHorizontal } from 'lucide-react';
 import { useI18n } from '../i18n';
 import { useApp } from '../store';
 import { GameArt, GameBlurb, GameStats, HomeArt, HomeWidgets, StatusCluster, WindowButtons, homeRow, useAutoTuneText, useWindowDrag } from '../themes/common';
@@ -12,7 +12,7 @@ function Tile({ g, active }: { g: GameEntry; active: boolean }) {
   const { t } = useI18n();
   const h = useTileHandlers(g, () => (active ? launch(g) : undefined));
   return (
-    <button type="button" className="hub-tile" data-active={active} aria-label={g.title} {...h}>
+    <button type="button" className="hub-tile" data-game-id={g.id} data-active={active} aria-label={g.title} {...h}>
       <GameArt game={g} kind="cover" className="hub-tile-art" position="center 22%" />
       {active && (
         <span className="hub-play-pill">
@@ -39,7 +39,7 @@ export function HubShell() {
   return (
     <div className="shell shell-hub" data-shell="hub" data-mode={section ? 'section' : 'home'}>
       <div className="hub-bg" aria-hidden>
-        {!section && <HomeArt game={g} />}
+        {!section && !all && <HomeArt game={g} />}
         <div className="hub-bg-grid" />
         <div className="hub-bg-vignette" />
       </div>
@@ -69,6 +69,10 @@ export function HubShell() {
               <Search aria-hidden />
               <span>{t('common.search')}</span>
             </button>
+            <button type="button" className="hub-fn hub-tile-lib" onClick={() => setAll(true)}>
+              <LayoutGrid aria-hidden />
+              <span>{t('nav.library')}</span>
+            </button>
             {SECTIONS.map((s) => {
               const Icon = s.icon;
               return (
@@ -88,20 +92,16 @@ export function HubShell() {
             <EmptyLibrary className="hub-empty" />
           ) : (
             <>
-              <div className="hub-row" role="list" data-nav-zone="row">
+              <div className="hub-row" role="group" aria-label={t('nav.library')} data-nav-zone="row">
                 {homeRow(games, g, 16).map((x) => (
                   <Tile key={x.id} g={x} active={x.id === g?.id} />
                 ))}
-                <button type="button" className="hub-tile hub-tile-lib" aria-label={t('nav.library')} onClick={() => setAll(true)}>
-                  <LayoutGrid aria-hidden />
-                  <span>{t('nav.library')}</span>
-                </button>
               </div>
               {g && (
                 <div className="hub-info" key={g.id}>
-                  <h1>{g.title}</h1>
-                  <p className="hub-meta">{[g.genres, g.developer?.split(',')[0]].filter(Boolean).join('  ·  ')}</p>
-                  <GameBlurb game={g} className="hub-blurb" lines={2} />
+                  <h1 title={g.title}>{g.title}</h1>
+                  <p className="hub-meta">{[g.genres, g.developer?.split(',')[0], /(19|20)\d{2}/.exec(g.releaseDate || '')?.[0]].filter(Boolean).join('  ·  ')}</p>
+                  <GameBlurb game={g} className="hub-blurb" facts={false} lines={2} />
                   {capabilities.supportsTdp && <TuneLine id={g.id} className="hub-tune" />}
                   <GameStats game={g} />
                 </div>
@@ -120,7 +120,12 @@ export function HubShell() {
 
       {section && (
         <div className="hub-settings" data-nav-root>
-          <div className="hub-settings-head"><SectionTitle id={section} /></div>
+          <div className="hub-settings-head">
+            <button className="hub-back" type="button" onClick={() => openSection(null)} aria-label={t('common.back')} title={t('common.back')}>
+              <ArrowLeft aria-hidden />
+            </button>
+            <SectionTitle id={section} />
+          </div>
           <div className="hub-settings-body">
             <SectionNav className="hub-sec-nav" />
             <SectionScroll id={section} className="hub-sec-scroll" />

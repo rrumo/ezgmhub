@@ -119,6 +119,11 @@ public static class MigrationService
                     theme["quickMenuDock"] = "auto";
             }
 
+            // Keep custom feeds and explicitly disabled updates intact.
+            if (root["integrations"] is JsonObject integrations &&
+                string.Equals(integrations["updateRepo"]?.GetValue<string>(), "rrumo/AYANova", StringComparison.OrdinalIgnoreCase))
+                integrations["updateRepo"] = "rrumo/ezgmhub";
+
             if (root["general"] is JsonObject general)
             {
                 if (general["language"] == null)

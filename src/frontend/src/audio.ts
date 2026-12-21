@@ -42,6 +42,18 @@ export function useHubAudio(opts: {
     return ctxRef.current;
   }, []);
 
+  useEffect(() => {
+    if (!opts.paused) return;
+    const id = window.setTimeout(() => { ctxRef.current?.suspend().catch(() => {}); }, 1600);
+    return () => window.clearTimeout(id);
+  }, [opts.paused]);
+
+  useEffect(() => () => {
+    const ac = ctxRef.current;
+    ctxRef.current = null;
+    ac?.close().catch(() => {});
+  }, []);
+
   const play = useCallback(
     (kind: Sfx = 'move') => {
       const o = optsRef.current;

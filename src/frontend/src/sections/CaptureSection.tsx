@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Play, Share2, Copy, FolderOpen, Trash2, X } from 'lucide-react';
 import { rpc } from '../bridge';
 import { useI18n } from '../i18n';
@@ -10,6 +10,18 @@ import { Action, Btn, Choice, Group, Toggle } from './controls';
 import { useToolInstall } from './useToolInstall';
 
 const fmtDur = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+
+// Release offscreen video decoders even on WebView2 versions without native media lazy loading.
+function ClipPreview({ src }: { src: string }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  const [near, setNear] = useState(false);
+  useEffect(() => {
+    const observer = new IntersectionObserver(([entry]) => setNear(entry.isIntersecting), { rootMargin: '120px' });
+    observer.observe(ref.current!);
+    return () => observer.disconnect();
+  }, []);
+  return <span ref={ref} className="album-preview">{near && <video src={src} muted preload="metadata" />}</span>;
+}
 
 export function CaptureSection() {
   const { config, boot, patch, setRecorder, toast } = useApp();
@@ -90,7 +102,7 @@ export function CaptureSection() {
           <div className="album-grid">
             {media.slice(0, 48).map((m) => (
               <button key={m.id} type="button" className="album-item" onClick={() => setViewer(m)} aria-label={`${m.gameFolder} ${t(m.type === 'video' ? 'cap.video' : 'cap.photo')}`}>
-                {m.type === 'video' ? <video src={m.mediaUrl} muted preload="metadata" /> : <img src={m.mediaUrl} alt="" loading="lazy" />}
+                {m.type === 'video' ? <ClipPreview src={m.mediaUrl} /> : <img src={m.mediaUrl} alt="" loading="lazy" decoding="async" />}
                 {m.type === 'video' && <span className="album-badge"><Play /></span>}
                 <span className="album-caption">{m.gameFolder}</span>
               </button>

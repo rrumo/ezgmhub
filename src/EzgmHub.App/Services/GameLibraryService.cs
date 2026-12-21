@@ -102,7 +102,7 @@ public sealed partial class GameLibraryService : IDisposable
     public GameLibraryService(ConfigService config)
     {
         _config = config;
-        _http.DefaultRequestHeaders.UserAgent.ParseAdd("ezgmhub/0.0.1");
+        _http.DefaultRequestHeaders.UserAgent.ParseAdd("ezgmhub/" + ToolsAndUpdateService.AppVersion);
         _cachePath = Path.Combine(config.DataDirectory, "game_cache.json");
         LoadCache();
     }
@@ -113,7 +113,8 @@ public sealed partial class GameLibraryService : IDisposable
         {
             if (File.Exists(_cachePath))
             {
-                var doc = JsonSerializer.Deserialize<GameCacheFile>(File.ReadAllText(_cachePath), ConfigService.JsonOptions);
+                using var stream = File.OpenRead(_cachePath);
+                var doc = JsonSerializer.Deserialize<GameCacheFile>(stream, ConfigService.JsonOptions);
                 if (doc != null)
                 {
                     // A null element (truncated write) threw in ApplyArt below and emptied the whole library.
@@ -137,7 +138,7 @@ public sealed partial class GameLibraryService : IDisposable
         try
         {
             var doc = new GameCacheFile { Games = _games, SteamMeta = _metaCache, SteamArt = _art, TitleMatches = _titleToSteamId };
-            ConfigService.WriteAtomic(_cachePath, JsonSerializer.Serialize(doc, ConfigService.JsonOptions));
+            ConfigService.WriteAtomic(_cachePath, stream => JsonSerializer.Serialize(stream, doc, ConfigService.CompactJsonOptions));
         }
         catch (Exception ex) { AppLogger.Warn("GameLibrary", $"SaveCache failed: {ex.Message}"); }
     }

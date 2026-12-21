@@ -29,10 +29,15 @@ function chainFor(g: GameEntry, kind: ArtKind): string[] {
     : kind === 'hero' ? [g.heroUrl, g.headerUrl, g.coverUrl]
     : kind === 'header' ? [g.headerUrl, g.heroUrl, g.coverUrl]
     : [g.coverUrl, g.headerUrl, g.heroUrl];
-  return order.filter((u): u is string => !!u && !isFailed(u));
+  return [...new Set(order.filter((u): u is string => !!u && !isFailed(u)))];
 }
 
-const decoded = new Set<string>();
+// Avoid retaining every URL (including embedded icons) across library rescans.
+const decoded = new Map<string, true>();
+function remember<T>(cache: Map<string, T>, src: string, value: T) {
+  cache.set(src, value);
+  if (cache.size > 512) cache.delete(cache.keys().next().value!);
+}
 
 function hashTone(s: string) {
   let h = 0;
@@ -68,7 +73,7 @@ export const GameArt = memo(function GameArt({
     if (!src || loaded) return;
     const el = imgRef.current;
     if (el && el.complete && el.naturalWidth > 0) {
-      decoded.add(src);
+      remember(decoded, src, true);
       setLoadedSrc(src);
     }
   }, [src, loaded]);
@@ -80,20 +85,20 @@ export const GameArt = memo(function GameArt({
       className={`art ${className ?? ''}`}
       data-kind={kind}
       data-state={state}
-      data-poster={game.iconUrl ? true : undefined}
+      data-poster={!src && game.iconUrl ? true : undefined}
       style={{ ...style, ['--art-h' as any]: hue }}
       aria-label={game.title}
       role="img"
     >
-      {game.iconUrl ? (
+      {!src && (game.iconUrl ? (
         <span className="art-fallback art-poster">
           <i style={{ backgroundImage: `url("${game.iconUrl}")` }} aria-hidden />
-          <img src={game.iconUrl} alt="" draggable={false} />
+          <img src={game.iconUrl} alt="" loading="lazy" decoding="async" draggable={false} />
           <span>{game.title}</span>
         </span>
       ) : (
         <span className="art-fallback"><span>{game.title}</span></span>
-      )}
+      ))}
       {src && (
         <img
           ref={imgRef}
@@ -108,11 +113,11 @@ export const GameArt = memo(function GameArt({
           data-instant={instant ? 'true' : undefined}
           style={{ objectPosition: position }}
           onLoad={() => {
-            decoded.add(src);
+            remember(decoded, src, true);
             setLoadedSrc(src);
           }}
           onError={() => {
-            failed.set(src, Date.now());
+            remember(failed, src, Date.now());
             setPos({ key: chainKey, idx: idx + 1 });
           }}
         />
@@ -132,7 +137,10 @@ export function useClock() {
       timer = window.setTimeout(tick, 60_000 - (Date.now() % 60_000) + 50);
     };
     timer = window.setTimeout(tick, 60_000 - (Date.now() % 60_000) + 50);
-    const onVis = () => { if (!document.hidden) { window.clearTimeout(timer); tick(); } };
+    const onVis = () => {
+      window.clearTimeout(timer);
+      if (!document.hidden) tick();
+    };
     document.addEventListener('visibilitychange', onVis);
     return () => { window.clearTimeout(timer); document.removeEventListener('visibilitychange', onVis); };
   }, []);
@@ -353,7 +361,8 @@ export function HomeWidgets({ className }: { className?: string }) {
         <span className="w-weather" title={`${w!.place} · ${w!.text}`}>
           <WeatherIcon code={w!.code} day={w!.isDay} />
           <b>{w!.temp}°</b>
-          <small>{w!.text} · {w!.max}°/{w!.min}°</small>
+          <small>{w!.text}</small>
+          <small className="w-range">{w!.max}°/{w!.min}°</small>
         </span>
       )}
       {showC && (

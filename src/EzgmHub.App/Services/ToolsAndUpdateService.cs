@@ -22,7 +22,7 @@ public sealed class ToolsAndUpdateService : IDisposable
             int plus = info.IndexOf('+');
             return plus > 0 ? info[..plus] : info;
         }
-        return asm.GetName().Version?.ToString(3) ?? "14.0.0";
+        return asm.GetName().Version?.ToString(3) ?? "0.0.0";
     }
 
     private readonly HardwareTelemetryService _telemetry;
@@ -144,7 +144,7 @@ public sealed class ToolsAndUpdateService : IDisposable
                 case "pawnio":
                     return await DownloadAndRunInstallerAsync(toolId, "namazso/PawnIO.Setup",
                         n => n.EndsWith(".exe", StringComparison.OrdinalIgnoreCase),
-                        "PawnIO 설치 창을 열었습니다. 설치 후 AYANova를 다시 시작하세요.");
+                        "PawnIO 설치 창을 열었습니다. 설치 후 ezgmhub를 다시 시작하세요.");
 
                 case "vigembus":
                     // The only release asset is "ViGEmBus_1.22.0_x64_x86_arm64.exe" — v2.1 skipped anything
@@ -204,7 +204,7 @@ public sealed class ToolsAndUpdateService : IDisposable
 
         _recorder.DetectFfmpeg();
         return string.IsNullOrEmpty(_recorder.FfmpegPath)
-            ? (false, "설치는 끝났지만 ffmpeg.exe를 찾지 못했습니다. AYANova를 다시 시작해 보세요.")
+            ? (false, "설치는 끝났지만 ffmpeg.exe를 찾지 못했습니다. ezgmhub를 다시 시작해 보세요.")
             : (true, "FFmpeg 설치 완료");
     }
 
@@ -288,7 +288,7 @@ public sealed class ToolsAndUpdateService : IDisposable
             return (false, $"{repo} 최신 릴리스에서 설치 파일을 찾지 못했습니다.");
 
         var fileName = Path.GetFileName(new Uri(url).LocalPath);
-        var outExe = Path.Combine(Path.GetTempPath(), "AYANova_" + fileName);
+        var outExe = Path.Combine(Path.GetTempPath(), $"ezgmhub_{Guid.NewGuid():N}_" + fileName);
         await DownloadWithProgressAsync(toolId, url, outExe, "설치 파일 받는 중");
         using (Process.Start(new ProcessStartInfo(outExe) { UseShellExecute = true })) { }
         return (true, successMsg);

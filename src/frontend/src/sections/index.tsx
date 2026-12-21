@@ -7,11 +7,6 @@ let Bodies = lazy(loadBodies);
 const loadOptions = () => import('./GameOptions');
 export const LazyGameOptions = lazy(() => loadOptions().then((m) => ({ default: m.GameOptions })));
 
-export function prefetchSections() {
-  loadBodies().catch(() => {});
-  loadOptions().catch(() => {});
-}
-
 class ChunkBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
   state = { failed: false };
   static getDerivedStateFromError() { return { failed: true }; }

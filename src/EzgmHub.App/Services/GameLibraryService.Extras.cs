@@ -217,9 +217,12 @@ public sealed partial class GameLibraryService
     public static string ImportArtFile(string file)
     {
         Directory.CreateDirectory(ArtDirectory);
-        string hash = Convert.ToHexString(SHA1.HashData(File.ReadAllBytes(file)))[..16].ToLowerInvariant();
+        using var source = File.OpenRead(file);
+        string hash = Convert.ToHexString(SHA1.HashData(source))[..16].ToLowerInvariant();
         string name = hash + Path.GetExtension(file).ToLowerInvariant();
-        File.Copy(file, Path.Combine(ArtDirectory, name), overwrite: true);
+        var dest = Path.Combine(ArtDirectory, name);
+        if (!Path.GetFullPath(file).Equals(Path.GetFullPath(dest), StringComparison.OrdinalIgnoreCase))
+            File.Copy(file, dest, overwrite: true);
         return "https://art.local/" + name;
     }
 

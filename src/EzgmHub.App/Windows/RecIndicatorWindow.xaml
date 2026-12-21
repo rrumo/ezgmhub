@@ -1,7 +1,7 @@
 <Window x:Class="EzgmHub.Windows.RecIndicatorWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="AYANova Indicator"
+        Title="ezgmhub Indicator"
         SizeToContent="WidthAndHeight"
         WindowStyle="None"
         AllowsTransparency="True"

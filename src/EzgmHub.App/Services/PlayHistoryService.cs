@@ -51,7 +51,12 @@ public sealed class PlayHistoryService : IDisposable
             if (File.Exists(_historyPath))
             {
                 var parsed = JsonSerializer.Deserialize<HistoryFile>(File.ReadAllText(_historyPath), ConfigService.JsonOptions);
-                if (parsed != null) _data = parsed;
+                if (parsed != null)
+                {
+                    parsed.DailyMinutes ??= [];
+                    parsed.GameMinutes = new(parsed.GameMinutes ?? [], StringComparer.OrdinalIgnoreCase);
+                    _data = parsed;
+                }
             }
         }
         catch { }
@@ -212,7 +217,8 @@ public sealed class PlayHistoryService : IDisposable
 
             // Steam keeps it at userdata\<account>\config\localconfig.vdf; the recursive search walked every
             // per-game remote/screenshot folder under userdata.
-            foreach (var userDir in Directory.GetDirectories(userDataDir))
+            bool changed = false;
+            foreach (var userDir in Directory.EnumerateDirectories(userDataDir))
             {
                 var cfgFile = Path.Combine(userDir, "config", "localconfig.vdf");
                 if (!File.Exists(cfgFile)) continue;
@@ -225,12 +231,15 @@ public sealed class PlayHistoryService : IDisposable
                         lock (_lock)
                         {
                             if (_data.GameMinutes.GetValueOrDefault(gid) < mins)
+                            {
                                 _data.GameMinutes[gid] = mins;
+                                changed = true;
+                            }
                         }
                     }
                 }
             }
-            lock (_lock) { Save(); }
+            if (changed) { lock (_lock) Save(); }
         }
         catch { }
     }

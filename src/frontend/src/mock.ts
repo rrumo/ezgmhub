@@ -292,7 +292,7 @@ const boot: BootstrapPayload = {
   healerHistory: [],
   customBgmUrl: null,
   isFullscreen: true,
-  appVersion: '0.0.1 (Preview)',
+  appVersion: '0.0.2 (Preview)',
   edgeSwipeSuppressed: false,
   fpsMonitor: 'Active',
   rtssInstalled: false,
@@ -396,7 +396,7 @@ export async function mockRpc(method: string, params: any): Promise<any> {
         drives: [{ model: 'WD SN740 1TB', driveLetter: 'C:', totalGb: 953, freeGb: 312, usedPercent: 67, temperatureC: 41, wearPercent: 3, healthStatus: 'Healthy', smartSupported: true }],
       };
     case 'updates.check':
-      return { appVersion: '0.0.1', deviceModel: telemetry.deviceModel, gpuName: telemetry.gpuName, gpuDriverVersion: telemetry.gpuDriverVersion, amdDriverUrl: '', pawnIoLatest: '2.2.0', magpieLatest: 'v0.12.1' };
+      return { appVersion: '0.0.2', deviceModel: telemetry.deviceModel, gpuName: telemetry.gpuName, gpuDriverVersion: telemetry.gpuDriverVersion, amdDriverUrl: '', pawnIoLatest: '2.2.0', magpieLatest: 'v0.12.1' };
     case 'healer.healNow':
       return { healed: { timestampIso: new Date().toISOString(), trigger: 'Manual', summary: 'Reapplied', actionsTaken: [] }, history: [] };
     case 'recorder.toggleRecord':
@@ -525,7 +525,7 @@ export async function mockRpc(method: string, params: any): Promise<any> {
       if (config.perGameProfiles[params?.gameId]) config.perGameProfiles[params.gameId].autoTune = null;
       return pushConfig();
     case 'update.check':
-      return config.integrations.updateRepo ? { configured: true, current: '0.0.1', latest: '0.0.1', newer: false } : { configured: false };
+      return config.integrations.updateRepo ? { configured: true, current: '0.0.2', latest: '0.0.2', newer: false } : { configured: false };
     case 'backup.save':
       return { saved: true, path: 'C:\\Users\\me\\Documents\\ezgmhub-backup.zip' };
     case 'backup.restore':

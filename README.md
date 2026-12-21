@@ -4,9 +4,17 @@ English | [한국어](README.ko.md)
 
 **A lightweight native Windows gaming hub, in-game quick-menu overlay, and handheld performance companion.**
 
-`ezgmhub` (`v0.0.1`) pairs a native .NET 8 WPF/WebView2 host with a fast React + TypeScript interface. It brings a unified game launcher, real-time performance HUD, capture & instant replay, controller-first navigation, and safe PawnIO-based hardware control to Windows PCs and AMD Ryzen handhelds.
+`ezgmhub` (`v0.0.2`) pairs a native .NET 8 WPF/WebView2 host with a fast React + TypeScript interface. It brings a unified game launcher, real-time performance HUD, capture & instant replay, controller-first navigation, and safe PawnIO-based hardware control to Windows PCs and AMD Ryzen handhelds.
 
 ---
+
+## What's new in 0.0.2
+
+The Quick Menu releases its WebView after 20 seconds out of sight. An idle Home page can also release its renderer after 30 seconds in the tray or minimized. Returning may take a moment while the page reloads with the last selected game. Open settings, searches, dialogs and pending requests keep the page in memory.
+
+The library now opens from the top toolbar. This release also fixes instant replay exports, preserves source recordings when an export fails and validates backups before scheduling a restore.
+
+[Download the Windows x64 portable ZIP](https://github.com/rrumo/ezgmhub/releases/download/v0.0.2/ezgmhub_v0.0.2.zip). Exit the previous version, extract the full archive to a new folder and run `ezgmhub.exe`. Existing settings remain under `%LOCALAPPDATA%\ezgmhub`.
 
 ## Key Features
 
@@ -69,8 +77,9 @@ English | [한국어](README.ko.md)
 # Full build (React frontend + self-contained win-x64 .NET publish)
 python scripts/release.py
 
-# Build and package portable zip -> dist/ezgmhub_v0.0.1.zip
+# Build and package portable zip -> dist/ezgmhub_v0.0.2.zip
 python scripts/release.py --zip
+python scripts/verify_release.py dist/ezgmhub_v0.0.2.zip
 
 # Fast backend-only rebuild (skip npm run build)
 python scripts/release.py --skip-frontend
@@ -92,7 +101,7 @@ npm run build
 
 # 2. Publish Windows x64 app
 cd ../EzgmHub.App
-dotnet publish EzgmHub.App.csproj -c Release -r win-x64 --self-contained true -o ../../dist/ezgmhub_v0.0.1
+dotnet publish EzgmHub.App.csproj -c Release -r win-x64 --self-contained true -o ../../dist/ezgmhub_v0.0.2
 ```
 
 ---

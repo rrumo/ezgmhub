@@ -72,6 +72,7 @@ public sealed class FpsMonitorService : IDisposable
         }
         catch (Exception ex)
         {
+            IsRunning = false;
             Status = "시작하지 못함";
             AppLogger.Warn("Fps", $"ETW session failed: {ex.Message}");
             _session?.Dispose();
@@ -105,7 +106,7 @@ public sealed class FpsMonitorService : IDisposable
         long now = Stopwatch.GetTimestamp();
         long freq = Stopwatch.Frequency;
         long from = now - (long)(windowSec * freq);
-        var deltas = new List<double>(256);
+        Span<double> deltas = stackalloc double[t.Stamps.Length];
         int frames = 0;
         long first = 0, prev = 0;
         lock (t)
@@ -116,7 +117,7 @@ public sealed class FpsMonitorService : IDisposable
                 long s = t.Stamps[(t.Head - t.Count + i + t.Stamps.Length) % t.Stamps.Length];
                 if (s < from) continue;
                 if (frames == 0) first = s;
-                else deltas.Add((s - prev) * 1000.0 / freq);
+                else deltas[frames - 1] = (s - prev) * 1000.0 / freq;
                 prev = s;
                 frames++;
             }
@@ -124,8 +125,9 @@ public sealed class FpsMonitorService : IDisposable
         if (frames < 3) return (0, 0);
         double span = (prev - first) / (double)freq;
         int fps = (int)Math.Round((frames - 1) / Math.Max(0.001, span));
+        deltas = deltas[..(frames - 1)];
         deltas.Sort();
-        double worst = deltas[Math.Clamp((int)(deltas.Count * 0.99), 0, deltas.Count - 1)];
+        double worst = deltas[Math.Clamp((int)(deltas.Length * 0.99), 0, deltas.Length - 1)];
         int low = worst > 0 ? (int)Math.Round(1000.0 / worst) : fps;
         return (Math.Clamp(fps, 0, 1000), Math.Clamp(low, 0, 1000));
     }

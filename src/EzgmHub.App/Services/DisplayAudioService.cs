@@ -17,7 +17,7 @@ public sealed class DisplayAudioService : IDisposable
 {
     public Action? BeforeShutdownAction { get; set; }
 
-    private readonly BlockingCollection<Action> _audioQueue = new();
+    private readonly BlockingCollection<Action> _audioQueue = new(boundedCapacity: 16);
     private readonly Thread _audioThread;
     private MMDeviceEnumerator? _audioEnum;
     private volatile bool _disposed;
@@ -37,7 +37,7 @@ public sealed class DisplayAudioService : IDisposable
     {
         try
         {
-            _audioEnum = new MMDeviceEnumerator();
+            // Create on demand inside each request so a failed COM activation cannot kill the consumer.
             foreach (var work in _audioQueue.GetConsumingEnumerable())
             {
                 try { work(); } catch { }
@@ -60,8 +60,10 @@ public sealed class DisplayAudioService : IDisposable
         var tcs = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
         try
         {
-            _audioQueue.Add(() =>
+            if (!_audioQueue.TryAdd(() =>
             {
+                // Discard expired work instead of applying stale volume changes after an endpoint stall.
+                if (tcs.Task.IsCompleted) return;
                 try
                 {
                     if (_audioEnum == null)
@@ -76,9 +78,11 @@ public sealed class DisplayAudioService : IDisposable
                     // Audio endpoint or service restarted: recreate enumerator once and retry.
                     try
                     {
-                        _audioEnum?.Dispose();
+                        var stale = _audioEnum;
+                        _audioEnum = null;
+                        stale?.Dispose();
                         _audioEnum = new MMDeviceEnumerator();
-                        tcs.TrySetResult(fn(_audioEnum));
+                        if (!tcs.Task.IsCompleted) tcs.TrySetResult(fn(_audioEnum));
                     }
                     catch
                     {
@@ -89,8 +93,9 @@ public sealed class DisplayAudioService : IDisposable
                 {
                     tcs.TrySetResult(fallback);
                 }
-            });
-            return tcs.Task.Wait(timeoutMs) ? tcs.Task.Result : fallback;
+            })) return fallback;
+            if (!tcs.Task.Wait(timeoutMs)) tcs.TrySetResult(fallback);
+            return tcs.Task.Result;
         }
         catch
         {
@@ -98,7 +103,12 @@ public sealed class DisplayAudioService : IDisposable
         }
     }
 
-    public async Task<DisplayAudioState> GetStateAsync()
+    // WMI, endpoint activation and display enumeration can all block the caller.
+    public Task<DisplayAudioState> GetStateAsync() =>
+        System.Windows.Application.Current?.Dispatcher.CheckAccess() == true
+            ? Task.Run(ReadStateAsync) : ReadStateAsync();
+
+    private async Task<DisplayAudioState> ReadStateAsync()
     {
         var state = new DisplayAudioState();
 
@@ -143,7 +153,8 @@ public sealed class DisplayAudioService : IDisposable
         try
         {
             using var searcher = new ManagementObjectSearcher(@"root\WMI", "SELECT CurrentBrightness FROM WmiMonitorBrightness");
-            foreach (ManagementObject obj in searcher.Get())
+            using var results = searcher.Get();
+            foreach (ManagementObject obj in results)
             {
                 using (obj)
                 {
@@ -162,7 +173,8 @@ public sealed class DisplayAudioService : IDisposable
         try
         {
             using var searcher = new ManagementObjectSearcher(@"root\WMI", "SELECT * FROM WmiMonitorBrightnessMethods");
-            foreach (ManagementObject obj in searcher.Get())
+            using var results = searcher.Get();
+            foreach (ManagementObject obj in results)
             {
                 using (obj)
                 {

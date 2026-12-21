@@ -12,6 +12,7 @@ namespace EzgmHub.Services;
 /// </summary>
 public sealed class BridgeRouter
 {
+    internal static JsonSerializerOptions WireOptions => ConfigService.CompactJsonOptions;
     private readonly ConfigService _config;
     private readonly HardwareTelemetryService _telemetry;
     private readonly AyaSenseAutoOptimizer _optimizer;
@@ -86,23 +87,23 @@ public sealed class BridgeRouter
             if (method.Length == 0) throw new RpcArgumentException("method가 없습니다");
             JsonElement args = root.TryGetProperty("params", out var pEl) ? pEl : default;
 
-            object? result = await DispatchAsync(method, args);
-            return JsonSerializer.Serialize(new { id, ok = true, data = result }, ConfigService.JsonOptions);
+            object? result = await DispatchAsync(method, args).ConfigureAwait(false);
+            return JsonSerializer.Serialize(new { id, ok = true, data = result }, WireOptions);
         }
         catch (RpcArgumentException ex)
         {
             AppLogger.Warn("Bridge", $"RPC rejected: {ex.Message}");
-            return JsonSerializer.Serialize(new { id, ok = false, error = ex.Message }, ConfigService.JsonOptions);
+            return JsonSerializer.Serialize(new { id, ok = false, error = ex.Message }, WireOptions);
         }
         catch (JsonException ex)
         {
             AppLogger.Warn("Bridge", $"RPC bad JSON: {ex.Message}");
-            return JsonSerializer.Serialize(new { id, ok = false, error = "파라미터 형식이 올바르지 않습니다" }, ConfigService.JsonOptions);
+            return JsonSerializer.Serialize(new { id, ok = false, error = "파라미터 형식이 올바르지 않습니다" }, WireOptions);
         }
         catch (Exception ex)
         {
             AppLogger.Error("Bridge", $"RPC error: {ex.Message}", ex);
-            return JsonSerializer.Serialize(new { id, ok = false, error = ex.Message }, ConfigService.JsonOptions);
+            return JsonSerializer.Serialize(new { id, ok = false, error = ex.Message }, WireOptions);
         }
     }
 
@@ -111,7 +112,8 @@ public sealed class BridgeRouter
         switch (method)
         {
             case "app.getBootstrap":
-                return await Task.Run(() => BuildBootstrapAsync());
+                bool sidebar = TryBool(args, "sidebar", out var quick) && quick;
+                return await Task.Run(() => BuildBootstrapAsync(sidebar));
 
             case "config.get":
                 return _config.GetSnapshot();
@@ -718,14 +720,14 @@ public sealed class BridgeRouter
             {
                 var path = SaveFileDialog($"ezgmhub_backup_{DateTime.Now:yyyyMMdd}.zip", "ezgmhub Backup (*.zip)|*.zip");
                 if (path == null || Maintenance == null) return new { saved = false };
-                return new { saved = Maintenance.Backup(path) != null, path };
+                return new { saved = await Task.Run(() => Maintenance.Backup(path)) != null, path };
             }
 
             case "backup.restore":
             {
                 var path = PickFileDialog("ezgmhub Backup (*.zip)|*.zip");
                 if (path == null || Maintenance == null) return new { ok = false, message = "" };
-                var (restored, restoreMsg) = Maintenance.Restore(path);
+                var (restored, restoreMsg) = await Task.Run(() => Maintenance.Restore(path));
                 if (restored) WindowCommandHandler?.Invoke("restart_app");
                 return new { ok = restored, message = restoreMsg };
             }
@@ -742,7 +744,8 @@ public sealed class BridgeRouter
                     local = PickFileDialog("ezgmhub Release Archive (*.zip)|*.zip");
                     if (local == null) return new { ok = false, message = "" };
                 }
-                var (applied, applyMsg) = await Maintenance.ApplyUpdateAsync(TryStr(args, "url", out var uu) ? uu : null, local);
+                var url = TryStr(args, "url", out var uu) ? uu : null;
+                var (applied, applyMsg) = await Task.Run(() => Maintenance.ApplyUpdateAsync(url, local));
                 if (applied) WindowCommandHandler?.Invoke("exit");
                 return new { ok = applied, message = applyMsg };
             }
@@ -772,21 +775,23 @@ public sealed class BridgeRouter
         }
     }
 
-    private async Task<object> BuildBootstrapAsync()
+    private async Task<object> BuildBootstrapAsync(bool sidebar)
     {
-        var allGames = _library.GetGames();
+        var display = OnDisplayQueueAsync(null);
+        var snap = _telemetry.Latest;
+        List<GameEntry> allGames = sidebar ? [.. _library.GetActiveGame(snap.ActiveGameId)] : _library.GetGames();
         return new
         {
             config = _config.GetSnapshot(),
             capabilities = _telemetry.Capabilities,
             resolvedLanguage = LocalizationService.ResolvedLanguage,
-            telemetry = _telemetry.Latest,
-            displayAudio = await OnDisplayQueueAsync(null),
+            telemetry = snap,
+            displayAudio = await display,
             recorder = _recorder.GetStatus(),
             games = allGames,
-            tools = _tools.ScanTools(),
+            tools = sidebar ? new List<ToolStatusItem>() : _tools.ScanTools(),
             magpieInstalled = _upscaler.IsMagpieInstalled,
-            playStats = _playHistory.GetSummary(allGames),
+            playStats = sidebar ? new PlayStatsSummary() : _playHistory.GetSummary(allGames),
             healerHistory = _healer.GetHistory(),
             customBgmUrl = BuildCustomBgmUrl(_config.Current.Theme.CustomBgmPath),
             isFullscreen = IsFullscreenProvider?.Invoke() ?? false,

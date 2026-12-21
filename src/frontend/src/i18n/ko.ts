@@ -246,7 +246,7 @@ export const ko: I18nDict = {
   'qm.modePerf': '성능',
   'qm.modeTurbo': '터보',
   'qm.modeCustom': '직접 {w}W',
-  'qm.batteryTarget': '목표 플레이 시간',
+  'qm.batteryTarget': '목표 시간',
   'qm.h1': '1시간',
   'qm.h1_5': '1시간 30분',
   'qm.h2': '2시간',

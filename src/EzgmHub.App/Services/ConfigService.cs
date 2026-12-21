@@ -16,7 +16,7 @@ public sealed class ConfigService : IDisposable
         PropertyNameCaseInsensitive = true
     };
 
-    private static readonly JsonSerializerOptions CompactJsonOptions = new()
+    internal static readonly JsonSerializerOptions CompactJsonOptions = new()
     {
         WriteIndented = false,
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
@@ -37,7 +37,7 @@ public sealed class ConfigService : IDisposable
         Current = LoadOrCreate();
         LocalizationService.Apply(Current.General.Language);
         _saveTimer = new System.Threading.Timer(_ => FlushCore(), null, Timeout.Infinite, Timeout.Infinite);
-        AppDomain.CurrentDomain.ProcessExit += (_, _) => Flush();
+        AppDomain.CurrentDomain.ProcessExit += OnProcessExit;
     }
 
     private const int SaveDebounceMs = 400;
@@ -87,9 +87,12 @@ public sealed class ConfigService : IDisposable
         }
     }
 
+    private void OnProcessExit(object? sender, EventArgs e) => Flush();
+
     public void Dispose()
     {
         if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
+        AppDomain.CurrentDomain.ProcessExit -= OnProcessExit;
         Flush();
         try { _saveTimer.Dispose(); } catch { }
     }
@@ -111,12 +114,12 @@ public sealed class ConfigService : IDisposable
                 if (before != parsed.ConfigVersion)
                 {
                     File.Copy(path, ConfigPath + $".v{before}.bak", overwrite: true);
-                    SaveInternal(parsed);
+                    SaveInternal(parsed, keepBackup: path != ConfigPath);
                     AppLogger.Info("Config", $"Migrated config v{before} -> v{parsed.ConfigVersion}");
                 }
                 else if (path != ConfigPath)
                 {
-                    SaveInternal(parsed);
+                    SaveInternal(parsed, keepBackup: path != ConfigPath);
                     AppLogger.Warn("Config", "config.json was unreadable; restored the last good copy");
                 }
                 return parsed;
@@ -199,12 +202,12 @@ public sealed class ConfigService : IDisposable
         }
     }
 
-    private void SaveInternal(AppConfig cfg)
+    private void SaveInternal(AppConfig cfg, bool keepBackup = false)
     {
         try
         {
             Directory.CreateDirectory(DataDirectory);
-            WriteAtomic(ConfigPath, JsonSerializer.Serialize(cfg, JsonOptions), BackupPath);
+            WriteAtomic(ConfigPath, JsonSerializer.Serialize(cfg, JsonOptions), keepBackup ? null : BackupPath);
         }
         catch (Exception ex)
         {
@@ -212,16 +215,21 @@ public sealed class ConfigService : IDisposable
         }
     }
 
-    public static void WriteAtomic(string path, string contents, string? backupPath = null)
+    public static void WriteAtomic(string path, string contents, string? backupPath = null) =>
+        WriteAtomic(path, stream =>
+        {
+            using var writer = new StreamWriter(stream, new System.Text.UTF8Encoding(false), leaveOpen: true);
+            writer.Write(contents);
+        }, backupPath);
+
+    internal static void WriteAtomic(string path, Action<Stream> write, string? backupPath = null)
     {
-        var tmp = path + ".tmp";
+        var tmp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try
         {
-            using (var fs = new FileStream(tmp, FileMode.Create, FileAccess.Write, FileShare.None))
-            using (var sw = new StreamWriter(fs, new System.Text.UTF8Encoding(false)))
+            using (var fs = new FileStream(tmp, FileMode.CreateNew, FileAccess.Write, FileShare.None))
             {
-                sw.Write(contents);
-                sw.Flush();
+                write(fs);
                 fs.Flush(flushToDisk: true);
             }
             if (backupPath != null && File.Exists(path))
@@ -245,7 +253,7 @@ public sealed class ConfigService : IDisposable
 
     private static AppConfig Clone(AppConfig cfg)
     {
-        var json = JsonSerializer.Serialize(cfg, CompactJsonOptions);
+        var json = JsonSerializer.SerializeToUtf8Bytes(cfg, CompactJsonOptions);
         var copy = JsonSerializer.Deserialize<AppConfig>(json, CompactJsonOptions) ?? new AppConfig();
         copy.PerGameProfiles = new Dictionary<string, GameProfile>(copy.PerGameProfiles, StringComparer.OrdinalIgnoreCase);
         copy.Controller.ButtonMappings = new Dictionary<string, string>(copy.Controller.ButtonMappings, StringComparer.OrdinalIgnoreCase);

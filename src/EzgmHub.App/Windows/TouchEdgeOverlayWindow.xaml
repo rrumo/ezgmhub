@@ -1,7 +1,7 @@
 <Window x:Class="EzgmHub.Windows.TouchEdgeOverlayWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="AYANova TouchEdge"
+        Title="ezgmhub TouchEdge"
         Width="24" Height="420"
         WindowStyle="None"
         AllowsTransparency="True"

@@ -94,7 +94,7 @@ public partial class App : Application
 
         bool isElevatedRestart = e.Args.Contains("--elevated-restart", StringComparer.OrdinalIgnoreCase);
         bool isNew = false;
-        int attempts = isElevatedRestart ? 12 : 1;
+        int attempts = isElevatedRestart ? 120 : 1;
         for (int i = 0; i < attempts; i++)
         {
             _singleInstanceMutex = new Mutex(true, @"Global\EzgmHub_SingleInstance_v1", out isNew);
@@ -254,19 +254,31 @@ public partial class App : Application
             _sidebarWin.PushEvent("config:updated", cfg);
         };
 
+        // Hidden views skip pushes. Reconcile their state on return, without replaying
+        // a backlog of telemetry or showing a previous recording as still running.
+        _mainWin.Resumed += () =>
+        {
+            _mainWin.PushEvent("config:updated", _config.GetSnapshot());
+            _mainWin.PushEvent("recorder:status", _recorder!.GetStatus());
+            _mainWin.PushEvent("telemetry:update", _telemetry!.Latest);
+            _ = Task.Run(() =>
+            {
+                if (_mainWin.CachedIsVisible) _mainWin.PushEvent("games:updated", _library!.GetGames());
+            });
+            SyncTouchEdgeStrips();
+        };
+        _mainWin.StateChanged += (_, _) => SyncTouchEdgeStrips();
         _sidebarWin.SidebarOpened += () =>
         {
-            // Nothing heavy on the UI thread while the panel slides in: the config clone and the display
-            // state (WMI brightness, display modes) are read and pushed from the pool.
+            var snap = _telemetry!.Latest;
+            _sidebarWin.PushEvent("config:updated", _config.GetSnapshot());
+            _sidebarWin.PushEvent("recorder:status", _recorder!.GetStatus());
+            _sidebarWin.PushEvent("telemetry:update", snap);
+            _sidebarWin.PushEvent("games:updated", _library!.GetActiveGame(snap.ActiveGameId));
             _ = Task.Run(async () =>
             {
-                try
-                {
-                    _sidebarWin.PushEvent("config:updated", _config.GetSnapshot());
-                    var da = await _displayAudio!.GetStateAsync();
-                    _sidebarWin.PushEvent("display:updated", da);
-                }
-                catch { }
+                try { _sidebarWin.PushEvent("display:updated", await _displayAudio!.GetStateAsync()); }
+                catch (Exception ex) { AppLogger.Warn("Sidebar", ex.Message); }
             });
         };
 
@@ -292,6 +304,7 @@ public partial class App : Application
         _input.GameMouseOverrideProvider = () =>
             _optimizer?.ForegroundGameId is { } gid && _config.Current.PerGameProfiles.TryGetValue(gid, out var gp) ? gp.MouseOverride : null;
 
+        string? sidebarGame = null;
         _telemetry!.TelemetryUpdated += snap =>
         {
             var hud = _config.Current.Hud;
@@ -300,6 +313,11 @@ public partial class App : Application
                 _hudWin.UpdateHud(snap, hud, _config.Current.Theme.ActiveTheme);
             if (!_mainWin.IsBackgroundThrottled) _mainWin.PushEvent("telemetry:update", snap);
             _sidebarWin.PushEvent("telemetry:update", snap);
+            if (_sidebarWin.CachedIsVisible && sidebarGame != snap.ActiveGameId)
+            {
+                sidebarGame = snap.ActiveGameId;
+                _sidebarWin.PushEvent("games:updated", _library!.GetActiveGame(sidebarGame));
+            }
         };
 
         _recorder!.StatusChanged += st =>
@@ -322,7 +340,7 @@ public partial class App : Application
         // Console flow: the home screen steps aside when a game takes the screen and comes back when it exits.
         _optimizer.GameEntered += (id, title) => Dispatcher.BeginInvoke(() =>
         {
-            _mainWin?.PushEvent("game:entered", new { id, title });
+            _mainWin?.NotifyGameEntered(id, title);
             // Only library games make Home step aside; an unknown fullscreen window (browser, video, another
             // app maximized) must never hide EzgmHub.
             if (_config!.Current.General.HideWhilePlaying && !id.StartsWith("proc:", StringComparison.Ordinal))
@@ -342,7 +360,7 @@ public partial class App : Application
             // Only come back when the player is not already in another game (switching A → B used to flash Home over B).
             if (_config!.Current.General.ReturnAfterGame && _optimizer?.ForegroundGameId == null && !(_input?.GameInFront ?? false))
                 _mainWin?.BringToFront();
-            _mainWin?.PushEvent("game:ended", new { id, title, minutes, avgFps });
+            _mainWin?.GameEnded(new { id, title, minutes, avgFps });
             SyncTouchEdgeStrips();
         });
         _healer!.ToastRequested += msg => _recWin.ShowToast(msg);
@@ -352,9 +370,8 @@ public partial class App : Application
             _mainWin.PushEvent("tools:progress", new { toolId = "update", percent = pct, message = msg });
         _library!.NewGamesInstalled += fresh =>
         {
-            var games = _library.GetGames();
-            _mainWin.PushEvent("games:updated", games);
-            _sidebarWin.PushEvent("games:updated", games);
+            if (_mainWin.CachedIsVisible) _mainWin.PushEvent("games:updated", _library.GetGames());
+            if (_sidebarWin.CachedIsVisible) _sidebarWin.PushEvent("games:updated", _library.GetActiveGame(_telemetry.Latest.ActiveGameId));
             if (_config.Current.Library.NotifyNewInstalls)
                 _recWin.ShowToast(fresh.Count == 1
                     ? LocalizationService.Pick($"New game: {fresh[0].Title}", $"새 게임: {fresh[0].Title}")
@@ -362,15 +379,13 @@ public partial class App : Application
         };
         _library.GamesChanged += _ =>
         {
-            var games = _library.GetGames();
-            _mainWin.PushEvent("games:updated", games);
-            _sidebarWin.PushEvent("games:updated", games);
+            if (_mainWin.CachedIsVisible) _mainWin.PushEvent("games:updated", _library.GetGames());
+            if (_sidebarWin.CachedIsVisible) _sidebarWin.PushEvent("games:updated", _library.GetActiveGame(_telemetry.Latest.ActiveGameId));
         };
         _library.SizesUpdated += () =>
         {
-            var games = _library.GetGames();
-            _mainWin.PushEvent("games:updated", games);
-            _sidebarWin.PushEvent("games:updated", games);
+            if (_mainWin.CachedIsVisible) _mainWin.PushEvent("games:updated", _library.GetGames());
+            if (_sidebarWin.CachedIsVisible) _sidebarWin.PushEvent("games:updated", _library.GetActiveGame(_telemetry.Latest.ActiveGameId));
         };
 
         _input.LiveControllerState += st =>
@@ -508,8 +523,7 @@ public partial class App : Application
                     break;
                 case "open_spotlight":
                     _sidebarWin?.HideSidebar();
-                    _mainWin?.BringToFront();
-                    _mainWin?.PushEvent("ui:openSpotlight", new { });
+                    _mainWin?.OpenSpotlight();
                     break;
                 case "osk_toggle":
                     Task.Run(TouchKeyboard.Toggle);
@@ -685,7 +699,6 @@ public partial class App : Application
         if (string.IsNullOrEmpty(exe)) return;
 
         _config?.Flush(); // the new instance reads config.json at once
-        try { _singleInstanceMutex?.ReleaseMutex(); } catch { }
         try
         {
             Process.Start(new ProcessStartInfo(exe, "--elevated-restart")
@@ -697,13 +710,7 @@ public partial class App : Application
         }
         catch (Win32Exception)
         {
-            // User declined UAC prompt; re-acquire single instance lock and keep running cleanly
-            try
-            {
-                _singleInstanceMutex?.Dispose();
-                _singleInstanceMutex = new Mutex(true, @"Global\EzgmHub_SingleInstance_v1", out _);
-            }
-            catch { }
+            // The original instance still owns its mutex when elevation is cancelled.
         }
         catch (Exception ex)
         {
@@ -716,7 +723,6 @@ public partial class App : Application
         var exe = Environment.ProcessPath;
         if (string.IsNullOrEmpty(exe)) return;
         _config?.Flush();
-        try { _singleInstanceMutex?.ReleaseMutex(); } catch { }
         try
         {
             Process.Start(new ProcessStartInfo(exe, "--elevated-restart") { UseShellExecute = true, Verb = _telemetry?.IsElevated == true ? "runas" : "" });
@@ -724,45 +730,55 @@ public partial class App : Application
         catch (Exception ex)
         {
             AppLogger.Error("App", "RestartApp failed", ex);
+            return;
         }
         ExitApp(0);
     }
 
+    private bool _exiting;
+
     private void ExitApp(int exitCode = 0)
     {
+        if (_exiting) return;
+        _exiting = true;
+        static void Cleanup(Action action)
+        {
+            try { action(); }
+            catch (Exception ex) { AppLogger.Warn("Exit", ex.Message); }
+        }
         try
         {
             if (_trayIcon != null) _trayIcon.Visible = false;
-            _trayIcon?.Dispose();
-            _input?.Dispose();
-            _upscaler?.Dispose();
-            _playHistory?.Dispose();
-            _batteryLog?.Dispose();
-            _widgets?.Dispose();
-            _maintenance?.Dispose();
-            _fps?.Dispose();
-            _tools?.Dispose();
-            _library?.Dispose();
-            _healer?.Dispose();
-            _optimizer?.Dispose();
-            _telemetry?.Dispose();
-            _recorder?.Dispose();
-            _displayAudio?.Dispose();
-            _ryzen?.Dispose();
-            _ec?.Dispose();
-            _mainWin?.ForceClose();
-            _sidebarWin?.Close();
-            _hudWin?.Close();
-            _recWin?.Close();
-            _touchWin?.Close();
-            _rightEdgeWin?.ForceClose();
-            _leftEdgeWin?.ForceClose();
-            _showMainEvent?.Dispose();
+            Cleanup(() => _trayIcon?.Dispose());
+            Cleanup(() => _input?.Dispose());
+            Cleanup(() => _upscaler?.Dispose());
+            Cleanup(() => _playHistory?.Dispose());
+            Cleanup(() => _batteryLog?.Dispose());
+            Cleanup(() => _widgets?.Dispose());
+            Cleanup(() => _maintenance?.Dispose());
+            Cleanup(() => _fps?.Dispose());
+            Cleanup(() => _tools?.Dispose());
+            Cleanup(() => _library?.Dispose());
+            Cleanup(() => _healer?.Dispose());
+            Cleanup(() => _optimizer?.Dispose());
+            Cleanup(() => _telemetry?.Dispose());
+            Cleanup(() => _recorder?.Dispose());
+            Cleanup(() => _displayAudio?.Dispose());
+            Cleanup(() => _ryzen?.Dispose());
+            Cleanup(() => _ec?.Dispose());
+            Cleanup(() => _mainWin?.ForceClose());
+            Cleanup(() => _sidebarWin?.Close());
+            Cleanup(() => _hudWin?.Close());
+            Cleanup(() => _recWin?.Close());
+            Cleanup(() => _touchWin?.Close());
+            Cleanup(() => _rightEdgeWin?.ForceClose());
+            Cleanup(() => _leftEdgeWin?.ForceClose());
+            Cleanup(() => _showMainEvent?.Dispose());
             _showMainEvent = null;
         }
         finally
         {
-            try { _config?.Flush(); } catch { }
+            try { _config?.Dispose(); } catch { }
             try { _singleInstanceMutex?.ReleaseMutex(); } catch { }
             try { _singleInstanceMutex?.Dispose(); } catch { }
             _singleInstanceMutex = null;
@@ -994,27 +1010,8 @@ public partial class App : Application
             allPass = false;
             report["fatalError"] = ex.ToString();
         }
-        finally
-        {
-            _input?.Dispose();
-            _upscaler?.Dispose();
-            _recorder?.Dispose();
-            _playHistory?.Dispose();
-            _batteryLog?.Dispose();
-            _widgets?.Dispose();
-            _maintenance?.Dispose();
-            _fps?.Dispose();
-            _tools?.Dispose();
-            _library?.Dispose();
-            _healer?.Dispose();
-            _optimizer?.Dispose();
-            _telemetry?.Dispose();
-            _ryzen?.Dispose();
-            _ec?.Dispose();
-            _displayAudio?.Dispose();
-            _config?.Flush();
-        }
 
+        // OnStartup calls ExitApp once, after the report is written.
         var outPath = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ezgmhub", "self_test.json");
         Directory.CreateDirectory(Path.GetDirectoryName(outPath)!);
@@ -1024,7 +1021,7 @@ public partial class App : Application
 
     /// <summary>
     /// Presses the AYANEO 2 AYA button the way its firmware does (Ctrl+Win+F12, injected) and checks that the quick
-    /// menu opens and *stays* open — over AYANova and over the desktop — and that the Start menu does not pop up.
+    /// menu opens and *stays* open — over ezgmhub and over the desktop — and that the Start menu does not pop up.
     /// </summary>
     private async Task<int> RunHardwareKeyQaAsync()
     {
@@ -1143,7 +1140,7 @@ public partial class App : Application
 
     /// <summary>
     /// Boots the real UI, switches through every theme and section, and saves a PNG of each into
-    /// %LOCALAPPDATA%\AYANova\qa so the WebView rendering can be reviewed without touching the device.
+    /// %LOCALAPPDATA%\ezgmhub\qa so the WebView rendering can be reviewed without touching the device.
     /// </summary>
     private async Task<int> RunLiveUiQaAsync()
     {
@@ -1370,7 +1367,7 @@ public partial class App : Application
 
     /// <summary>
     /// Headless hardware &amp; environment diagnostic dump for remote device troubleshooting (--diag).
-    /// Writes %LOCALAPPDATA%\AYANova\diag_report.json without opening UI windows.
+    /// Writes %LOCALAPPDATA%\ezgmhub\diag_report.json without opening UI windows.
     /// </summary>
     private async Task<int> RunHardwareDiagAsync(bool allowWriteProbe = false)
     {

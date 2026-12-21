@@ -80,22 +80,35 @@ export function useBootstrap() {
   const [error, setError] = useState('');
 
   useEffect(() => {
-    rpc<BootstrapPayload>('app.getBootstrap')
+    let live = true;
+    const changed: Partial<BootstrapPayload> = {};
+    let ready = false;
+    let freshTelemetry = false;
+    const apply = (fields: Partial<BootstrapPayload>) => {
+      if (!ready) Object.assign(changed, fields);
+      else setBoot((p) => p ? { ...p, ...fields } : p);
+    };
+    const sidebar = new URLSearchParams(location.search).get('view') === 'sidebar';
+    rpc<BootstrapPayload>('app.getBootstrap', { sidebar })
       .then((b) => {
-        setTelemetry(b.telemetry);
-        setBoot(b);
+        if (!live) return;
+        if (!freshTelemetry) setTelemetry(b.telemetry);
+        ready = true;
+        setBoot({ ...b, ...changed });
+        // Release references to any library snapshot received during bootstrap.
+        delete changed.games;
       })
-      .catch((e) => setError(e.message));
+      .catch((e) => { if (live) setError(e.message); });
 
     const offs = [
-      onHostEvent<HardwareSnapshot>('telemetry:update', (t) => setTelemetry(t)),
-      onHostEvent<RecorderStatus>('recorder:status', (r) => setBoot((p) => (p ? { ...p, recorder: r } : p))),
-      onHostEvent<GameEntry[]>('games:updated', (games) => setBoot((p) => (p ? { ...p, games } : p))),
-      onHostEvent<AppConfig>('config:updated', (config) => setBoot((p) => (p ? { ...p, config } : p))),
-      onHostEvent<DisplayAudioState>('display:updated', (displayAudio) => setBoot((p) => (p ? { ...p, displayAudio } : p))),
-      onHostEvent<{ isFullscreen: boolean }>('window:state', (s) => setBoot((p) => (p ? { ...p, isFullscreen: s.isFullscreen } : p))),
+      onHostEvent<HardwareSnapshot>('telemetry:update', (t) => { freshTelemetry = true; setTelemetry(t); }),
+      onHostEvent<RecorderStatus>('recorder:status', (recorder) => apply({ recorder })),
+      onHostEvent<GameEntry[]>('games:updated', (games) => apply({ games })),
+      onHostEvent<AppConfig>('config:updated', (config) => apply({ config })),
+      onHostEvent<DisplayAudioState>('display:updated', (displayAudio) => apply({ displayAudio })),
+      onHostEvent<{ isFullscreen: boolean }>('window:state', (s) => apply({ isFullscreen: s.isFullscreen })),
     ];
-    return () => offs.forEach((off) => off());
+    return () => { live = false; offs.forEach((off) => off()); };
   }, []);
 
   return { boot, setBoot, error };
@@ -112,7 +125,8 @@ export function AppProvider({
   sfx: (k?: Sfx) => void;
   children: ReactNode;
 }) {
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(() =>
+    new URLSearchParams(location.search).get('resume') || null);
   const [section, setSection] = useState<SectionId | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
   const [optionsGame, setOptionsGame] = useState<GameEntry | null>(null);
@@ -179,7 +193,7 @@ export function AppProvider({
         const res = await rpc<any>(method, params);
         if (res && res.config) {
           if (res.telemetry) setTelemetry(res.telemetry);
-          setBoot((p) => (p ? { ...p, config: res.config } : p));
+          setBoot((p) => (p ? { ...p, config: res.config, ...('customBgmUrl' in res ? { customBgmUrl: res.customBgmUrl } : {}) } : p));
         } else if (res && res.theme) {
           setConfig(res as AppConfig);
         }
@@ -192,13 +206,16 @@ export function AppProvider({
     [setBoot, setConfig, toast]
   );
 
+  const launchPending = useRef(false);
   const launch = useCallback(
     async (g: GameEntry) => {
+      if (launchPending.current) return;
+      launchPending.current = true;
       sfxRef.current('confirm');
       setOptionsGame(null);
       if (getTelemetry().activeGameId === g.id) {
         const r = await rpc<{ ok: boolean }>('games.resume').catch(() => ({ ok: false }));
-        if (r?.ok) return;
+        if (r?.ok) { launchPending.current = false; return; }
       }
       setLaunching(g);
       try {
@@ -210,7 +227,7 @@ export function AppProvider({
       } catch (e: any) {
         setLaunching(null);
         toast(tRef.current('app.launchError', { msg: e?.message ?? '' }), 'error');
-      }
+      } finally { launchPending.current = false; }
     },
     [toast]
   );

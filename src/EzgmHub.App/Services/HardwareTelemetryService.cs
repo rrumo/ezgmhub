@@ -18,6 +18,7 @@ public sealed class HardwareTelemetryService : IDisposable
     private readonly object _cpuTimeLock = new();
     private readonly Task _slowInitTask;
     private CancellationTokenSource? _cts;
+    private bool _disposed;
 
     private Win32Interop.FILETIME _prevIdle, _prevKernel, _prevUser;
     private bool _hasPrevTimes;
@@ -33,8 +34,8 @@ public sealed class HardwareTelemetryService : IDisposable
     private long _lastSlowWmiPollTick = long.MinValue / 2;
     private bool _fullCapacityQueried;
     private int _acpiThermalEmptyCount;
-    private double _cachedFullWh = 50.25;
-    private double _cachedRemWh = 50.25;
+    private double _cachedFullWh;
+    private double _cachedRemWh;
     private double _cachedDischargeW = 0;
     private double _cachedAcpiTempC = 0;
 
@@ -121,6 +122,7 @@ public sealed class HardwareTelemetryService : IDisposable
         }
         catch { HasBattery = false; }
 
+        if (HasBattery) _cachedFullWh = _cachedRemWh = 50.25;
         _ec.Initialize(IsAyaneoDevice, IsElevated, _config.Current.General.ForceHardwareMode);
         _ryzen.TryInitialize(IsAmdApu, IsElevated);
         RefreshCapabilities();
@@ -152,7 +154,8 @@ public sealed class HardwareTelemetryService : IDisposable
             try
             {
                 using var cs = new ManagementObjectSearcher("SELECT Manufacturer, Model FROM Win32_ComputerSystem");
-                foreach (ManagementObject obj in cs.Get())
+                using var results = cs.Get();
+                foreach (ManagementObject obj in results)
                 {
                     using (obj)
                     {
@@ -170,7 +173,8 @@ public sealed class HardwareTelemetryService : IDisposable
             try
             {
                 using var cpu = new ManagementObjectSearcher("SELECT Name FROM Win32_Processor");
-                foreach (ManagementObject obj in cpu.Get())
+                using var results = cpu.Get();
+                foreach (ManagementObject obj in results)
                 {
                     using (obj)
                     {
@@ -185,7 +189,8 @@ public sealed class HardwareTelemetryService : IDisposable
         try
         {
             using var gpu = new ManagementObjectSearcher("SELECT Name, DriverVersion FROM Win32_VideoController");
-            foreach (ManagementObject obj in gpu.Get())
+            using var results = gpu.Get();
+            foreach (ManagementObject obj in results)
             {
                 using (obj)
                 {
@@ -223,7 +228,8 @@ public sealed class HardwareTelemetryService : IDisposable
     {
         if (_cts != null) return;
         _cts = new CancellationTokenSource();
-        _ = Task.Run(() => PollLoopAsync(_cts.Token));
+        var token = _cts.Token;
+        _ = Task.Run(() => PollLoopAsync(token));
     }
 
     public HardwareSnapshot CollectOnce()
@@ -335,6 +341,32 @@ public sealed class HardwareTelemetryService : IDisposable
     private void PollSlowWmiSensors(int batPct)
     {
         // Battery Wh capacity & discharge rate (root\WMI)
+        if (HasBattery) PollBattery(batPct);
+
+        try
+        {
+            var dm = new Win32Interop.DEVMODE { dmSize = (ushort)System.Runtime.InteropServices.Marshal.SizeOf<Win32Interop.DEVMODE>() };
+            if (Win32Interop.EnumDisplaySettingsEx(null, -1, ref dm, 0)) _cachedRefreshHz = (int)dm.dmDisplayFrequency;
+        }
+        catch { }
+
+        if (!_ryzen.IsReady && _acpiThermalEmptyCount < 2)
+        {
+            double temp = ReadAcpiThermalFallback();
+            if (temp > 0)
+            {
+                _cachedAcpiTempC = temp;
+                _acpiThermalEmptyCount = 0;
+            }
+            else
+            {
+                _acpiThermalEmptyCount++;
+            }
+        }
+    }
+
+    private void PollBattery(int batPct)
+    {
         try
         {
             if (!_fullCapacityQueried)
@@ -343,7 +375,8 @@ public sealed class HardwareTelemetryService : IDisposable
                 double fullMwh = 0;
                 using (var fullSearcher = new ManagementObjectSearcher(@"root\WMI", "SELECT FullChargedCapacity FROM BatteryFullChargedCapacity"))
                 {
-                    foreach (ManagementObject obj in fullSearcher.Get())
+                    using var results = fullSearcher.Get();
+                    foreach (ManagementObject obj in results)
                     {
                         using (obj)
                         {
@@ -364,7 +397,8 @@ public sealed class HardwareTelemetryService : IDisposable
             bool gotRem = false;
             using (var stSearcher = new ManagementObjectSearcher(@"root\WMI", "SELECT RemainingCapacity, DischargeRate, ChargeRate FROM BatteryStatus"))
             {
-                foreach (ManagementObject obj in stSearcher.Get())
+                using var results = stSearcher.Get();
+                foreach (ManagementObject obj in results)
                 {
                     using (obj)
                     {
@@ -400,27 +434,6 @@ public sealed class HardwareTelemetryService : IDisposable
         catch
         {
             _cachedRemWh = _cachedFullWh * (batPct / 100.0);
-        }
-
-        try
-        {
-            var dm = new Win32Interop.DEVMODE { dmSize = (ushort)System.Runtime.InteropServices.Marshal.SizeOf<Win32Interop.DEVMODE>() };
-            if (Win32Interop.EnumDisplaySettingsEx(null, -1, ref dm, 0)) _cachedRefreshHz = (int)dm.dmDisplayFrequency;
-        }
-        catch { }
-
-        if (!_ryzen.IsReady && _acpiThermalEmptyCount < 2)
-        {
-            double temp = ReadAcpiThermalFallback();
-            if (temp > 0)
-            {
-                _cachedAcpiTempC = temp;
-                _acpiThermalEmptyCount = 0;
-            }
-            else
-            {
-                _acpiThermalEmptyCount++;
-            }
         }
     }
 
@@ -543,8 +556,16 @@ public sealed class HardwareTelemetryService : IDisposable
                 return false;
             }
             PdhCollectQueryData(q); // baseline sample
-            _pdhCounter = c;
-            Volatile.Write(ref _pdhQuery, q);
+            lock (_collectLock)
+            {
+                // The background probe can finish after shutdown.
+                if (_disposed) PdhCloseQuery(q);
+                else
+                {
+                    _pdhCounter = c;
+                    Volatile.Write(ref _pdhQuery, q);
+                }
+            }
             return true;
         }
         catch { return false; }
@@ -560,9 +581,12 @@ public sealed class HardwareTelemetryService : IDisposable
             int st = PdhGetFormattedCounterArrayW(_pdhCounter, PDH_FMT_DOUBLE | PDH_FMT_NOCAP100, ref size, out uint count, _pdhBuf);
             if (st == PDH_MORE_DATA)
             {
+                // Keep the existing pointer valid if allocation fails.
+                int capacity = checked((int)size + 8192);
+                var buffer = Marshal.AllocHGlobal(capacity);
                 if (_pdhBuf != IntPtr.Zero) Marshal.FreeHGlobal(_pdhBuf);
-                _pdhBufSize = (int)size + 8192; // room for new processes before the next resize
-                _pdhBuf = Marshal.AllocHGlobal(_pdhBufSize);
+                _pdhBuf = buffer;
+                _pdhBufSize = capacity;
                 size = (uint)_pdhBufSize;
                 st = PdhGetFormattedCounterArrayW(_pdhCounter, PDH_FMT_DOUBLE | PDH_FMT_NOCAP100, ref size, out count, _pdhBuf);
             }
@@ -611,7 +635,8 @@ public sealed class HardwareTelemetryService : IDisposable
         try
         {
             using var searcher = new ManagementObjectSearcher(@"root\WMI", "SELECT CurrentTemperature FROM MSAcpi_ThermalZoneTemperature");
-            foreach (ManagementObject obj in searcher.Get())
+            using var results = searcher.Get();
+            foreach (ManagementObject obj in results)
             {
                 using (obj)
                 {
@@ -635,6 +660,7 @@ public sealed class HardwareTelemetryService : IDisposable
         _gpuCategory = null;
         lock (_collectLock)
         {
+            _disposed = true;
             var q = Interlocked.Exchange(ref _pdhQuery, IntPtr.Zero);
             if (q != IntPtr.Zero) try { PdhCloseQuery(q); } catch { }
             if (_pdhBuf != IntPtr.Zero) { Marshal.FreeHGlobal(_pdhBuf); _pdhBuf = IntPtr.Zero; }

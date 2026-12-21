@@ -1,4 +1,3 @@
-import { useEffect } from 'react';
 import { rpc } from '../bridge';
 import { useI18n, type I18nKey } from '../i18n';
 import { useApp } from '../store';
@@ -41,14 +40,6 @@ export function ControllerSection() {
   const { config, capabilities, patch, command, toast, boot } = useApp();
   const { t } = useI18n();
   const tel = useT((x) => ({ mouseModeActive: x.mouseModeActive, simulationMode: x.simulationMode, rgbWriteOk: x.rgbWriteOk, isElevated: x.isElevated }));
-
-  // Enable live controller telemetry only while this section is open (zero idle overhead).
-  useEffect(() => {
-    rpc('controller.setLiveMonitor', { enabled: true }).catch(() => {});
-    return () => {
-      rpc('controller.setLiveMonitor', { enabled: false }).catch(() => {});
-    };
-  }, []);
 
   const actions = ACTION_KEYS.map((a) => ({ v: a.v, l: t(a.k) }));
   const actionOptions = [

@@ -83,12 +83,7 @@ export function SettingsSection() {
             <Action
               label={t('set.bgmPick')}
               sub={th.customBgmPath ? th.customBgmPath.split('\\').pop() : 'MP3 · WAV · OGG · FLAC'}
-              onClick={async () => {
-                try {
-                  const res = await rpc<any>('bgm.pickCustomFile');
-                  if (res?.config) patch('config.setTheme', {});
-                } catch (e: any) { toast(t('set.bgmPickFail', { msg: e?.message ?? '' }), 'error'); }
-              }}
+              onClick={() => void patch('bgm.pickCustomFile', {})}
             />
           </>
         )}

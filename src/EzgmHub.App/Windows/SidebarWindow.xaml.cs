@@ -12,25 +12,20 @@ namespace EzgmHub.Windows;
 /// <summary>
 /// Quick Menu overlay window.
 /// Uses Win32 physical-pixel monitor DPI bounds (GetDpiForMonitor + SetWindowPos) so it never slides
-/// off-screen on 175% DPI handhelds, and serializes WebView2 Suspend/Resume with SemaphoreSlim so it
-/// never races into a blank surface.
+/// off-screen on 175% DPI handhelds, and releases the renderer after a short idle period.
 /// </summary>
 public partial class SidebarWindow : Window
 {
     private readonly BridgeRouter _router;
     private readonly ConfigService _config;
     private readonly CoreWebView2Environment _env;
-    private readonly TaskCompletionSource<bool> _navTcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
-    private readonly SemaphoreSlim _lifecycleGate = new(1, 1);
-
+    private TaskCompletionSource<bool> _navTcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private IntPtr _cachedHwnd;
     private volatile bool _cachedIsVisible;
     private long _lastHiddenTick = long.MinValue / 2;
     private long _shownTick = long.MinValue / 2;
     private long _lastToggleTick = long.MinValue / 2;
     private CancellationTokenSource? _suspendCts;
-    private bool _isSuspended;
-    private bool _lowMemory;
     private Task? _initTask;
 
     public event Action? SidebarOpened;
@@ -80,7 +75,7 @@ public partial class SidebarWindow : Window
             HideSidebar();
         };
 
-        Closed += (_, _) => CancelScheduledSuspend();
+        Closed += (_, _) => { CancelScheduledSuspend(); WebView.Dispose(); };
     }
 
     [StructLayout(LayoutKind.Sequential)]
@@ -118,63 +113,31 @@ public partial class SidebarWindow : Window
         _suspendCts = null;
     }
 
-    private void ScheduleSuspendWhenHidden()
+    // Keep repeated opens instant. Once idle, discard the secondary page and its JS heap.
+    // The next open takes a fresh snapshot, without keeping a second copy of the library.
+    private async Task ReleaseWhenIdleAsync()
     {
         CancelScheduledSuspend();
         var cts = _suspendCts = new CancellationTokenSource();
         PostLifecycle(active: false);
-
-        _ = Task.Run(async () =>
-        {
-            try
-            {
-                // Keep warm for 30s so repeated Quick Menu opens stay instant and flicker-free.
-                await Task.Delay(TimeSpan.FromSeconds(30), cts.Token);
-                if (Dispatcher.HasShutdownStarted) return;
-                await Dispatcher.InvokeAsync(async () =>
-                {
-                    if (cts.IsCancellationRequested || IsVisible || WebView.CoreWebView2 == null) return;
-                    await _lifecycleGate.WaitAsync();
-                    try
-                    {
-                        if (cts.IsCancellationRequested || IsVisible || WebView.CoreWebView2 is not { } core) return;
-                        WebView.Visibility = Visibility.Hidden;
-                        try { core.MemoryUsageTargetLevel = CoreWebView2MemoryUsageTargetLevel.Low; _lowMemory = true; } catch { }
-                        _isSuspended = await core.TrySuspendAsync();
-                    }
-                    catch (Exception ex) { AppLogger.Warn("Sidebar", $"Suspend skipped: {ex.Message}"); }
-                    finally { _lifecycleGate.Release(); }
-                }).Task.Unwrap();
-            }
-            catch (OperationCanceledException) { }
-            catch { }
-        }, cts.Token);
-    }
-
-    private async Task EnsureResumedBeforeShowAsync()
-    {
-        CancelScheduledSuspend();
-        await _lifecycleGate.WaitAsync();
         try
         {
-            if (WebView.Visibility != Visibility.Visible)
-                WebView.Visibility = Visibility.Visible;
-            if (WebView.CoreWebView2 is { } core)
-            {
-                if (_isSuspended || core.IsSuspended)
-                {
-                    core.Resume();
-                    _isSuspended = false;
-                }
-                if (_lowMemory)
-                {
-                    core.MemoryUsageTargetLevel = CoreWebView2MemoryUsageTargetLevel.Normal;
-                    _lowMemory = false;
-                }
-            }
+            await Task.Delay(TimeSpan.FromSeconds(20), cts.Token);
+            if (cts.IsCancellationRequested || IsVisible || Dispatcher.HasShutdownStarted) return;
+            if (_initTask is { IsCompleted: false }) await _initTask;
+            if (cts.IsCancellationRequested || IsVisible || Dispatcher.HasShutdownStarted) return;
+            var old = WebView;
+            WebView = new Microsoft.Web.WebView2.Wpf.WebView2 { DefaultBackgroundColor = System.Drawing.Color.Transparent };
+            UnregisterName("WebView");
+            RegisterName("WebView", WebView);
+            Content = WebView;
+            _initTask = null;
+            _lastSize = default;
+            _navTcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            old.Dispose();
         }
-        catch (Exception ex) { AppLogger.Warn("Sidebar", $"WebView resume warning: {ex.Message}"); }
-        finally { _lifecycleGate.Release(); }
+        catch (OperationCanceledException) { }
+        catch (Exception ex) { AppLogger.Warn("Sidebar", $"Release skipped: {ex.Message}"); }
     }
 
     private void PostLifecycle(bool active)
@@ -182,7 +145,7 @@ public partial class SidebarWindow : Window
         try
         {
             if (WebView.CoreWebView2 == null) return;
-            var msg = JsonSerializer.Serialize(new { @event = "window:lifecycle", data = new { active } }, ConfigService.JsonOptions);
+            var msg = JsonSerializer.Serialize(new { @event = "window:lifecycle", data = new { active } }, BridgeRouter.WireOptions);
             WebView.CoreWebView2.PostWebMessageAsString(msg);
         }
         catch { }
@@ -199,12 +162,7 @@ public partial class SidebarWindow : Window
     {
         await WebView.EnsureCoreWebView2Async(_env);
         var core = WebView.CoreWebView2;
-        core.Settings.AreDefaultContextMenusEnabled = false;
-        core.Settings.IsStatusBarEnabled = false;
-        core.Settings.IsPinchZoomEnabled = false;
-        core.Settings.IsZoomControlEnabled = false;
-        core.Settings.IsSwipeNavigationEnabled = false;
-        core.Settings.AreBrowserAcceleratorKeysEnabled = false;
+        WebViewPolicy.Apply(core);
 
         core.NewWindowRequested += (_, e) =>
         {
@@ -246,10 +204,10 @@ public partial class SidebarWindow : Window
 
         core.WebMessageReceived += async (_, args) =>
         {
-            var req = args.TryGetWebMessageAsString();
+            var req = WebViewPolicy.Read(args);
             if (string.IsNullOrEmpty(req)) return;
             var resp = await _router.HandleRequestAsync(req);
-            try { WebView.CoreWebView2?.PostWebMessageAsString(resp); }
+            try { if (ReferenceEquals(core, WebView.CoreWebView2)) core.PostWebMessageAsString(resp); }
             catch (Exception ex) { AppLogger.Warn("Sidebar", $"RPC reply dropped: {ex.Message}"); }
         };
 
@@ -294,6 +252,8 @@ public partial class SidebarWindow : Window
         }
     }
 
+    private (int, int) _lastSize;
+
     private void ApplyPlacement()
     {
         var (px, py, pw, ph, dl, dt, dw, dh) = ComputePlacement();
@@ -306,6 +266,8 @@ public partial class SidebarWindow : Window
         {
             Win32Interop.SetWindowPos(_cachedHwnd, Win32Interop.HWND_TOPMOST, px, py, pw, ph, Win32Interop.SWP_NOACTIVATE);
         }
+        if (_lastSize == (pw, ph)) return;
+        _lastSize = (pw, ph);
         // Force WebView2 HwndHost to resize CoreWebView2Controller.Bounds when switching between right and bottom docks.
         WebView.Width = dw;
         WebView.Height = dh;
@@ -335,7 +297,8 @@ public partial class SidebarWindow : Window
     {
         try
         {
-            await EnsureResumedBeforeShowAsync();
+            CancelScheduledSuspend();
+            bool warm = _initTask?.IsCompletedSuccessfully == true;
             ApplyPlacement();
             _cachedIsVisible = true;
             _shownTick = Environment.TickCount64;
@@ -350,7 +313,7 @@ public partial class SidebarWindow : Window
             if (!IsVisible) return;
 
             PostLifecycle(active: true);
-            SidebarOpened?.Invoke();
+            if (warm) SidebarOpened?.Invoke();
             WebView.Focus();
         }
         catch (Exception ex)
@@ -364,10 +327,8 @@ public partial class SidebarWindow : Window
         if (!IsVisible) return;
         _cachedIsVisible = false;
         _lastHiddenTick = Environment.TickCount64;
-        // Keep WebView.Visibility = Visible while simply hiding the WPF window; ScheduleSuspendWhenHidden
-        // handles low-memory/suspend cleanly after 30s without breaking HwndHost bounds on quick reopen.
         Hide();
-        ScheduleSuspendWhenHidden();
+        _ = ReleaseWhenIdleAsync();
     }
 
     public void ToggleSidebar()
@@ -405,12 +366,12 @@ public partial class SidebarWindow : Window
         if (!_cachedIsVisible) return;
         try
         {
-            var msg = JsonSerializer.Serialize(new { @event = eventName, data = payload }, ConfigService.JsonOptions);
+            var msg = JsonSerializer.Serialize(new { @event = eventName, data = payload }, BridgeRouter.WireOptions);
             Dispatcher.BeginInvoke(() =>
             {
                 try
                 {
-                    if (WebView.CoreWebView2 != null && IsVisible)
+                    if (_cachedIsVisible && WebView.CoreWebView2 != null)
                         WebView.CoreWebView2.PostWebMessageAsString(msg);
                 }
                 catch { }

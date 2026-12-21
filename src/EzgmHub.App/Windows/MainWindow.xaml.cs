@@ -16,14 +16,14 @@ namespace EzgmHub.Windows;
 /// Primary hub window.
 /// Never hides WebView2 or calls TrySuspendAsync while the window is still visible (Deactivated only
 /// sends a lifecycle pause event so animations drop to ~0% CPU without black-screening).
-/// True suspension happens only after 30s hidden/minimized and is serialized via SemaphoreSlim.
+/// True suspension happens only after 5s hidden/minimized and is serialized via SemaphoreSlim.
 /// </summary>
 public partial class MainWindow : Window
 {
     private readonly BridgeRouter _router;
     private readonly ConfigService _config;
     private readonly CoreWebView2Environment _env;
-    private readonly TaskCompletionSource<bool> _navTcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private TaskCompletionSource<bool> _navTcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly SemaphoreSlim _lifecycleGate = new(1, 1);
 
     private bool _isInitialized;
@@ -35,9 +35,51 @@ public partial class MainWindow : Window
     private CancellationTokenSource? _suspendCts;
     private bool _isSuspended;
     private bool _lowMemory;
+    private bool _clientReady;
+    private string? _resumeGame;
+    private bool _discarded;
+    private bool _spotlightPending;
+    private object? _endPending;
+
+    // Commands can arrive before the first React mount (including startup to tray).
+    public void OpenSpotlight()
+    {
+        _spotlightPending = true;
+        BringToFront();
+    }
+
+    // Queue the notification on the renderer before the host hides the window.
+    // A deferred PushEvent would see an invisible window and drop it.
+    public void NotifyGameEntered(string id, string title)
+    {
+        if (!_cachedIsVisible || WebView.CoreWebView2 is not { } core) return;
+        try
+        {
+            core.PostWebMessageAsString(JsonSerializer.Serialize(
+                new { @event = "game:entered", data = new { id, title } }, BridgeRouter.WireOptions));
+        }
+        catch (Exception ex) { AppLogger.Warn("MainWindow", ex.Message); }
+    }
+
+    public void GameEnded(object summary)
+    {
+        if (_cachedIsVisible && _clientReady) PushEvent("game:ended", summary);
+        else _endPending = summary;
+    }
+
+    private void FlushCommands()
+    {
+        if (!_clientReady || !_cachedIsVisible) return;
+        if (_spotlightPending) PushEvent("ui:openSpotlight", new { });
+        if (_endPending is { } summary) PushEvent("game:ended", summary);
+        _spotlightPending = false;
+        _endPending = null;
+    }
     private Rect _restoreBounds;
 
     public event Action<string[]>? FilesDropped;
+    public event Action? Resumed;
+    private bool _refreshOnResume;
 
     public MainWindow(BridgeRouter router, ConfigService config, CoreWebView2Environment env)
     {
@@ -56,7 +98,7 @@ public partial class MainWindow : Window
 
         IsVisibleChanged += (_, _) =>
         {
-            _cachedIsVisible = IsVisible;
+            _cachedIsVisible = IsVisible && WindowState != WindowState.Minimized;
             if (IsVisible) _ = EnsureResumedBeforeShowAsync();
             else SetBackgroundThrottle(false);
         };
@@ -81,6 +123,7 @@ public partial class MainWindow : Window
 
         StateChanged += (_, _) =>
         {
+            _cachedIsVisible = IsVisible && WindowState != WindowState.Minimized;
             if (WindowState == WindowState.Minimized)
             {
                 ScheduleSuspendWhenHidden();
@@ -225,8 +268,8 @@ public partial class MainWindow : Window
             var (l, t, w, h, _) = ComputeStartupBounds(wa);
             rb = new Rect(l, t, w, h);
         }
-        Width = Math.Clamp(rb.Width, MinWidth, wa.Width);
-        Height = Math.Clamp(rb.Height, MinHeight, wa.Height);
+        Width = Math.Clamp(rb.Width, MinWidth, Math.Max(MinWidth, wa.Width));
+        Height = Math.Clamp(rb.Height, MinHeight, Math.Max(MinHeight, wa.Height));
         if (restorePosition)
         {
             Left = Math.Clamp(rb.Left, wa.Left, Math.Max(wa.Left, wa.Right - Width));
@@ -318,35 +361,56 @@ public partial class MainWindow : Window
     private void ScheduleSuspendWhenHidden()
     {
         CancelScheduledSuspend();
+        _refreshOnResume = true;
         var cts = _suspendCts = new CancellationTokenSource();
         PostLifecycle(active: false);
 
-        _ = Task.Run(async () =>
+        _ = SuspendWhenIdleAsync(cts.Token);
+    }
+
+    private async Task SuspendWhenIdleAsync(CancellationToken token)
+    {
+        try
         {
+            await Task.Delay(TimeSpan.FromSeconds(5), token);
+            if (_cachedIsVisible || WebView.CoreWebView2 is not { } core) return;
+            // Read before suspension. Executing script on a suspended page would wake it.
+            string? selection = null;
             try
             {
-                await Task.Delay(TimeSpan.FromSeconds(30), cts.Token);
-                if (Dispatcher.HasShutdownStarted) return;
-                await Dispatcher.InvokeAsync(async () =>
-                {
-                    bool trulyHidden = !IsVisible || WindowState == WindowState.Minimized;
-                    if (cts.IsCancellationRequested || !trulyHidden || WebView.CoreWebView2 == null) return;
-                    await _lifecycleGate.WaitAsync();
-                    try
-                    {
-                        bool stillHidden = !IsVisible || WindowState == WindowState.Minimized;
-                        if (cts.IsCancellationRequested || !stillHidden || WebView.CoreWebView2 is not { } core) return;
-                        WebView.Visibility = Visibility.Hidden;
-                        try { core.MemoryUsageTargetLevel = CoreWebView2MemoryUsageTargetLevel.Low; _lowMemory = true; } catch { }
-                        _isSuspended = await core.TrySuspendAsync();
-                    }
-                    catch (Exception ex) { AppLogger.Warn("MainWindow", $"Suspend skipped: {ex.Message}"); }
-                    finally { _lifecycleGate.Release(); }
-                }).Task.Unwrap();
+                var result = await core.ExecuteScriptAsync("window.__idleHomeSelection?.() ?? null");
+                selection = JsonSerializer.Deserialize<string>(result);
             }
-            catch (OperationCanceledException) { }
-            catch { }
-        }, cts.Token);
+            catch (Exception ex) { AppLogger.Warn("MainWindow", ex.Message); }
+            await _lifecycleGate.WaitAsync(token);
+            try
+            {
+                if (token.IsCancellationRequested || _cachedIsVisible || _forceExit) return;
+                WebView.Visibility = Visibility.Hidden;
+                try { core.MemoryUsageTargetLevel = CoreWebView2MemoryUsageTargetLevel.Low; _lowMemory = true; } catch { }
+                _isSuspended = await core.TrySuspendAsync();
+            }
+            finally { _lifecycleGate.Release(); }
+
+            // Keep settings, searches, open dialogs and pending operations intact.
+            if (selection == null || !_isSuspended) return;
+            await Task.Delay(TimeSpan.FromSeconds(25), token);
+            if (token.IsCancellationRequested || _cachedIsVisible || _forceExit || !core.IsSuspended) return;
+            var old = WebView;
+            var parent = (System.Windows.Controls.Grid)old.Parent;
+            parent.Children.Remove(old);
+            old.Dispose();
+            WebView = new Microsoft.Web.WebView2.Wpf.WebView2 { DefaultBackgroundColor = System.Drawing.Color.FromArgb(16, 17, 22) };
+            UnregisterName("WebView");
+            RegisterName("WebView", WebView);
+            parent.Children.Add(WebView);
+            _navTcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            _clientReady = _isSuspended = _lowMemory = _refreshOnResume = false;
+            _resumeGame = selection;
+            _discarded = true;
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception ex) { AppLogger.Warn("MainWindow", $"Idle release skipped: {ex.Message}"); }
     }
 
     public async Task EnsureResumedBeforeShowAsync()
@@ -355,6 +419,13 @@ public partial class MainWindow : Window
         await _lifecycleGate.WaitAsync();
         try
         {
+            if (_discarded && _cachedIsVisible)
+            {
+                _discarded = false;
+                try { await InitializeWebViewAsync(); }
+                catch { _discarded = true; throw; }
+                return;
+            }
             if (WebView.Visibility != Visibility.Visible)
                 WebView.Visibility = Visibility.Visible;
             if (WebView.CoreWebView2 is { } core)
@@ -370,6 +441,12 @@ public partial class MainWindow : Window
                     _lowMemory = false;
                 }
                 PostLifecycle(active: true);
+                if (_refreshOnResume && _cachedIsVisible)
+                {
+                    _refreshOnResume = false;
+                    Resumed?.Invoke();
+                    FlushCommands();
+                }
             }
         }
         catch (Exception ex) { AppLogger.Warn("MainWindow", $"WebView resume warning: {ex.Message}"); }
@@ -392,7 +469,7 @@ public partial class MainWindow : Window
         try
         {
             if (WebView.CoreWebView2 == null) return;
-            var msg = JsonSerializer.Serialize(new { @event = "window:lifecycle", data = new { active } }, ConfigService.JsonOptions);
+            var msg = JsonSerializer.Serialize(new { @event = "window:lifecycle", data = new { active } }, BridgeRouter.WireOptions);
             WebView.CoreWebView2.PostWebMessageAsString(msg);
         }
         catch { }
@@ -411,6 +488,7 @@ public partial class MainWindow : Window
         catch (Exception ex)
         {
             AppLogger.Error("MainWindow", "WebView2 initialization failed", ex);
+            _discarded = true;
             _navTcs.TrySetResult(false);
         }
     }
@@ -419,13 +497,7 @@ public partial class MainWindow : Window
     {
         await WebView.EnsureCoreWebView2Async(_env);
         var core = WebView.CoreWebView2;
-        core.Settings.AreDefaultContextMenusEnabled = false;
-        core.Settings.IsStatusBarEnabled = false;
-        core.Settings.AreDevToolsEnabled = true;
-        core.Settings.IsPinchZoomEnabled = false;
-        core.Settings.IsZoomControlEnabled = false;
-        core.Settings.IsSwipeNavigationEnabled = false;
-        core.Settings.AreBrowserAcceleratorKeysEnabled = false;
+        WebViewPolicy.Apply(core);
 
         core.NewWindowRequested += (_, e) =>
         {
@@ -458,7 +530,13 @@ public partial class MainWindow : Window
 
         core.WebMessageReceived += async (_, args) =>
         {
-            var req = args.TryGetWebMessageAsString();
+            var req = WebViewPolicy.Read(args);
+            if (req == "ui_ready")
+            {
+                _clientReady = true;
+                FlushCommands();
+                return;
+            }
             if (req == "drop_files" && args.AdditionalObjects is { Count: > 0 })
             {
                 var paths = args.AdditionalObjects
@@ -472,10 +550,11 @@ public partial class MainWindow : Window
             }
             if (string.IsNullOrEmpty(req)) return;
             var resp = await _router.HandleRequestAsync(req);
-            try { WebView.CoreWebView2?.PostWebMessageAsString(resp); }
+            try { if (ReferenceEquals(core, WebView.CoreWebView2)) core.PostWebMessageAsString(resp); }
             catch (Exception ex) { AppLogger.Warn("MainWindow", $"RPC reply dropped: {ex.Message}"); }
         };
 
+        core.NavigationStarting += (_, e) => { if (!e.Cancel) _clientReady = false; };
         core.NavigationCompleted += (_, _) =>
         {
             _navTcs.TrySetResult(true);
@@ -487,7 +566,8 @@ public partial class MainWindow : Window
             }
         };
 
-        core.Navigate("https://ezgmhub.local/index.html?view=main");
+        string resume = _resumeGame == null ? "" : "&resume=" + Uri.EscapeDataString(_resumeGame);
+        core.Navigate("https://ezgmhub.local/index.html?view=main" + resume);
     }
 
     public void UpdateBgmMapping()
@@ -515,12 +595,12 @@ public partial class MainWindow : Window
         if (!_cachedIsVisible) return;
         try
         {
-            var msg = JsonSerializer.Serialize(new { @event = eventName, data = payload }, ConfigService.JsonOptions);
+            var msg = JsonSerializer.Serialize(new { @event = eventName, data = payload }, BridgeRouter.WireOptions);
             Dispatcher.BeginInvoke(() =>
             {
                 try
                 {
-                    if (WebView.CoreWebView2 != null && IsVisible)
+                    if (_cachedIsVisible && WebView.CoreWebView2 != null)
                         WebView.CoreWebView2.PostWebMessageAsString(msg);
                 }
                 catch { }
@@ -545,6 +625,7 @@ public partial class MainWindow : Window
             if (!IsVisible) Show();
             if (WindowState == WindowState.Minimized)
                 WindowState = _shouldStartMaximized || IsFullscreen ? WindowState.Maximized : WindowState.Normal;
+            FlushCommands();
             Topmost = true;
             Activate();
             Topmost = false;
@@ -569,6 +650,7 @@ public partial class MainWindow : Window
     {
         CancelScheduledSuspend();
         _forceExit = true;
+        WebView.Dispose();
         Close();
     }
 

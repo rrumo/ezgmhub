@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
-import { isMockHost, onHostEvent, rpc } from './bridge';
+import { idleHomeSelection, isMockHost, onHostEvent, rpc } from './bridge';
 import { useI18n, tGlobal } from './i18n';
 import { AppProvider, sectionOpener, useApp, useBootstrap } from './store';
 import { useHubAudio } from './audio';
@@ -8,7 +8,7 @@ import { findMarked, focusEl, inActiveRoot, padMode, useGlobalNav, useNavHandler
 import { useTouchGestures } from './hooks/useTouchGestures';
 import { SECTIONS } from './themes/registry';
 import { HubShell } from './shell/HubShell';
-import { LazyGameOptions, prefetchSections } from './sections';
+import { LazyGameOptions } from './sections';
 import { BootIntro, GestureHint, SearchOverlay, Toasts } from './components/Overlays';
 import { GameEndWatcher, LaunchSplash, NowPlayingBar } from './components/ConsoleFlow';
 import { PowerPulse, TintGlow } from './components/Ambient';
@@ -51,7 +51,7 @@ export default function App() {
     sfxEnabled: boot?.config.theme.soundEnabled ?? false,
     bgmEnabled: !isSidebar && (boot?.config.theme.bgmEnabled ?? false),
     bgmVolume: boot?.config.theme.bgmVolume ?? 35,
-    customBgmUrl: boot?.customBgmUrl,
+    customBgmUrl: boot?.config.theme.customBgmPath ? boot.customBgmUrl : null,
     paused: hidden || !active || fgFullscreen,
   });
 
@@ -77,10 +77,11 @@ export default function App() {
       <div className="fatal">
         <p>{tGlobal('app.loadFailed')}</p>
         <p className="fatal-sub">{error}</p>
+        <button type="button" className="sys-btn" onClick={() => location.reload()}>{tGlobal('sec.chunkRetry')}</button>
       </div>
     );
   }
-  if (!boot) return <div className="fatal fatal-loading" aria-busy="true" />;
+  if (!boot) return <div className="fatal fatal-loading" aria-busy="true"><strong>ezgmhub</strong></div>;
 
   return (
     <AppProvider boot={boot} setBoot={setBoot} sfx={sfx}>
@@ -93,15 +94,21 @@ function Main() {
   const app = useApp();
   const { t } = useI18n();
   const { config, section, openSection, searchOpen, setSearchOpen, optionsGame, setOptionsGame, sfx, command, toast, patch } = app;
-  const [intro, setIntro] = useState(() => config.theme.bootIntroEnabled && !isMockHost);
+  const [intro, setIntro] = useState(() => config.theme.bootIntroEnabled && !isMockHost && !new URLSearchParams(location.search).has('resume'));
 
   useGlobalNav(sfx);
 
   useEffect(() => {
-    const ric = (window as unknown as { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number }).requestIdleCallback;
-    const id = ric ? ric(prefetchSections, { timeout: 2500 }) : window.setTimeout(prefetchSections, 1200);
-    return () => { if (!ric) window.clearTimeout(id); };
-  }, []);
+    const unsubscribe = onHostEvent('ui:openSpotlight', () => {
+      setIntro(false);
+      setOptionsGame(null);
+      setSearchOpen(true);
+    });
+    const host = window as Window & { __idleHomeSelection?: typeof idleHomeSelection };
+    host.__idleHomeSelection = idleHomeSelection;
+    window.chrome?.webview?.postMessage('ui_ready');
+    return () => { delete host.__idleHomeSelection; unsubscribe(); };
+  }, [setOptionsGame, setSearchOpen]);
 
   useNavHandler((k) => {
     if (intro) return false;

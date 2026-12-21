@@ -17,6 +17,9 @@ public sealed class RecorderMediaService : IDisposable
     private readonly HardwareTelemetryService _telemetry;
     private readonly object _procLock = new();
 
+    private bool _savingReplay;
+    private bool _stoppingReplay;
+    private bool _stoppingRecording;
     private Process? _recProc;
     private Process? _replayProc;
     private WasapiLoopbackCapture? _audioCapture;
@@ -34,8 +37,8 @@ public sealed class RecorderMediaService : IDisposable
     public string? FfprobePath { get; private set; }
     public string? LastSavedFile { get; private set; }
     public string? LastError { get; private set; }
-    public bool IsRecording => _recProc is { HasExited: false };
-    public bool IsReplayActive => _replayProc is { HasExited: false };
+    public bool IsRecording { get { lock (_procLock) return _recProc is { HasExited: false }; } }
+    public bool IsReplayActive { get { lock (_procLock) return _replayProc is { HasExited: false }; } }
 
     public event Action<RecorderStatus>? StatusChanged;
     public event Action<string>? ToastRequested;
@@ -202,7 +205,7 @@ public sealed class RecorderMediaService : IDisposable
 
     private static async Task<int> WaitProcessDrainingStderrAsync(Process p, int timeoutMs = 60000)
     {
-        var errTask = p.StandardError.ReadToEndAsync();
+        var errTask = p.StandardError.BaseStream.CopyToAsync(Stream.Null);
         using var cts = new CancellationTokenSource(timeoutMs);
         try
         {
@@ -245,7 +248,7 @@ public sealed class RecorderMediaService : IDisposable
 
         lock (_procLock)
         {
-            if (IsRecording) return GetStatus();
+            if (_recProc != null || _stoppingRecording) return GetStatus();
             LastError = null;
             _activeEncoder = SelectBestEncoder();
 
@@ -254,7 +257,7 @@ public sealed class RecorderMediaService : IDisposable
             string gameFolder = SanitizeFolderName(_telemetry.Latest.ForegroundProcess);
             string outDir = Path.Combine(recCfg.SaveDirectory, gameFolder);
             Directory.CreateDirectory(outDir);
-            string outFile = Path.Combine(outDir, $"Rec_{DateTime.Now:yyyyMMdd_HHmmss}.mp4");
+            string outFile = Path.Combine(outDir, $"Rec_{DateTime.Now:yyyyMMdd_HHmmss_fff}.mp4");
             _activeOutFile = outFile;
 
             string? wavPath = null;
@@ -289,8 +292,8 @@ public sealed class RecorderMediaService : IDisposable
                 // FFmpeg can die on its own (encoder refused, display mode change). Without this the audio
                 // capture kept writing a temp WAV forever and the half-written video was never saved.
                 var started = _recProc;
-                started.EnableRaisingEvents = true;
                 started.Exited += (_, _) => _ = Task.Run(() => OnRecorderExitedAsync(started));
+                started.EnableRaisingEvents = true;
                 _recProc.BeginErrorReadLine();
                 _recStartUtc = DateTime.UtcNow;
                 _statusTimer ??= new System.Threading.Timer(_ => StatusChanged?.Invoke(GetStatus()), null, 500, 1000);
@@ -312,6 +315,12 @@ public sealed class RecorderMediaService : IDisposable
         return GetStatus();
     }
 
+    private static bool HasContent(string? path, long minBytes = 0)
+    {
+        try { return path != null && new FileInfo(path).Length > minBytes; }
+        catch { return false; }
+    }
+
     private static void DeleteQuietly(string? path)
     {
         try { if (!string.IsNullOrEmpty(path) && File.Exists(path)) File.Delete(path); } catch { }
@@ -329,7 +338,7 @@ public sealed class RecorderMediaService : IDisposable
             AppLogger.Warn("Recorder", $"FFmpeg exited during recording (code {code})");
             LastError = $"녹화가 중단되었습니다 (FFmpeg 종료 코드 {code})";
             ToastRequested?.Invoke("녹화가 중단되었습니다");
-            await StopRecordingAsync();
+            await StopRecordingCoreAsync(proc);
         }
         catch (Exception ex)
         {
@@ -337,7 +346,20 @@ public sealed class RecorderMediaService : IDisposable
         }
     }
 
-    public async Task<RecorderStatus> StopRecordingAsync()
+    public Task<RecorderStatus> StopRecordingAsync() => StopRecordingCoreAsync(null);
+
+    private async Task<RecorderStatus> StopRecordingCoreAsync(Process? expected)
+    {
+        lock (_procLock)
+        {
+            if (_stoppingRecording || _recProc == null || (expected != null && !ReferenceEquals(expected, _recProc))) return GetStatus();
+            _stoppingRecording = true;
+        }
+        try { return await FinishRecordingAsync(); }
+        finally { lock (_procLock) _stoppingRecording = false; }
+    }
+
+    private async Task<RecorderStatus> FinishRecordingAsync()
     {
         Process? proc;
         string? outFile;
@@ -380,10 +402,11 @@ public sealed class RecorderMediaService : IDisposable
             }
         }
 
-        if (!string.IsNullOrEmpty(videoTmp) && File.Exists(videoTmp) && !string.IsNullOrEmpty(outFile))
+        bool saved = videoTmp == null;
+        if (!string.IsNullOrEmpty(videoTmp) && HasContent(videoTmp) && !string.IsNullOrEmpty(outFile))
         {
             bool muxed = false;
-            if (!string.IsNullOrEmpty(audioWav) && File.Exists(audioWav) && new FileInfo(audioWav).Length > 4096 && !string.IsNullOrEmpty(FfmpegPath))
+            if (HasContent(audioWav, 4096) && !string.IsNullOrEmpty(FfmpegPath))
             {
                 try
                 {
@@ -398,36 +421,50 @@ public sealed class RecorderMediaService : IDisposable
                     if (muxProc != null)
                     {
                         int muxCode = await WaitProcessDrainingStderrAsync(muxProc, 120000);
-                        muxed = muxCode == 0 && File.Exists(outFile);
+                        muxed = muxCode == 0 && HasContent(outFile);
                     }
                 }
                 catch { muxed = false; }
             }
 
-            if (!muxed)
+            if (muxed)
             {
-                try { File.Move(videoTmp, outFile, overwrite: true); }
-                catch (Exception ex) { AppLogger.Warn("Recorder", $"Moving the recording failed: {ex.Message}"); }
+                saved = true;
+                DeleteQuietly(videoTmp);
+                DeleteQuietly(audioWav);
             }
-
-            try { if (File.Exists(videoTmp)) File.Delete(videoTmp); } catch { }
-            try { if (!string.IsNullOrEmpty(audioWav) && File.Exists(audioWav)) File.Delete(audioWav); } catch { }
+            else
+            {
+                // A full or disconnected destination must not cost the user the source recording.
+                try
+                {
+                    File.Move(videoTmp, outFile, overwrite: true);
+                    saved = true;
+                }
+                catch (Exception ex)
+                {
+                    LastError = $"녹화 원본 위치: {videoTmp}";
+                    AppLogger.Warn("Recorder", $"Moving the recording failed; kept {videoTmp}: {ex.Message}");
+                }
+                if (HasContent(audioWav, 4096))
+                {
+                    if (saved) LastError = $"오디오 합치기 실패. 원본 위치: {audioWav}";
+                    AppLogger.Warn("Recorder", $"Kept unmixed audio: {audioWav}");
+                }
+                else DeleteQuietly(audioWav);
+            }
         }
-        else if (!string.IsNullOrEmpty(audioWav))
-        {
-            try { if (File.Exists(audioWav)) File.Delete(audioWav); } catch { }
-        }
 
-        if (!string.IsNullOrEmpty(outFile) && File.Exists(outFile))
+        if (saved && !string.IsNullOrEmpty(outFile) && HasContent(outFile))
         {
             LastSavedFile = outFile;
-            ToastRequested?.Invoke("영상 녹화 저장 완료");
+            ToastRequested?.Invoke(LastError ?? "영상 녹화 저장 완료");
         }
         else if (!string.IsNullOrEmpty(outFile))
         {
             // Nothing was written (FFmpeg failed at once): say so instead of staying silent.
             LastError ??= "녹화 파일을 저장하지 못했습니다";
-            ToastRequested?.Invoke("녹화 파일을 저장하지 못했습니다");
+            ToastRequested?.Invoke(LastError);
         }
 
         lock (_procLock)
@@ -458,10 +495,11 @@ public sealed class RecorderMediaService : IDisposable
             {
                 lock (_audioLock)
                 {
-                    try { _audioWriter?.Write(a.Buffer, 0, a.BytesRecorded); } catch { }
+                    if (ReferenceEquals(_audioCapture, cap))
+                        try { writer.Write(a.Buffer, 0, a.BytesRecorded); } catch { }
                 }
             };
-            cap.RecordingStopped += (_, _) => StopSystemAudioCapture();
+            cap.RecordingStopped += (_, _) => StopSystemAudioCapture(cap);
             cap.StartRecording();
             lock (_audioLock)
             {
@@ -482,12 +520,13 @@ public sealed class RecorderMediaService : IDisposable
         }
     }
 
-    private void StopSystemAudioCapture()
+    private void StopSystemAudioCapture(WasapiLoopbackCapture? expected = null)
     {
         WasapiLoopbackCapture? cap;
         WaveFileWriter? writer;
         lock (_audioLock)
         {
+            if (expected != null && !ReferenceEquals(expected, _audioCapture)) return;
             cap = _audioCapture;
             writer = _audioWriter;
             _audioCapture = null;
@@ -531,14 +570,19 @@ public sealed class RecorderMediaService : IDisposable
 
         lock (_procLock)
         {
-            if (IsReplayActive) return GetStatus();
+            if (_replayProc != null || _stoppingReplay || _savingReplay) return GetStatus();
             try
             {
                 if (Directory.Exists(_replayRingDir))
                     Directory.Delete(_replayRingDir, true);
             }
-            catch { }
+            catch (Exception ex)
+            {
+                LastError = $"리플레이 버퍼를 초기화하지 못했습니다 ({ex.Message})";
+                return GetStatus();
+            }
             Directory.CreateDirectory(_replayRingDir);
+            LastError = null;
 
             _activeEncoder = SelectBestEncoder();
             var recCfg = _config.Current.Recorder;
@@ -571,8 +615,8 @@ public sealed class RecorderMediaService : IDisposable
                     // FFmpeg dies when the display mode changes (the optimizer switches refresh rate / resolution
                     // as a game starts); the buffer then stopped silently while the setting still said "on".
                     var startedReplay = _replayProc;
-                    startedReplay.EnableRaisingEvents = true;
                     startedReplay.Exited += (_, _) => _ = Task.Run(() => OnReplayExitedAsync(startedReplay));
+                    startedReplay.EnableRaisingEvents = true;
                     _replayProc.BeginErrorReadLine();
                     _config.Update(c => c.Recorder.InstantReplayEnabled = true);
                     ToastRequested?.Invoke($"즉시 리플레이 대기 중 ({recCfg.ReplayDurationSeconds}초)");
@@ -600,7 +644,7 @@ public sealed class RecorderMediaService : IDisposable
             AppLogger.Warn("Recorder", $"FFmpeg exited while buffering instant replay (code {code})");
             LastError = $"즉시 리플레이가 중단되었습니다 (FFmpeg 종료 코드 {code})";
             ToastRequested?.Invoke("즉시 리플레이가 중단되었습니다");
-            await StopInstantReplayBufferAsync();
+            await StopReplayCoreAsync(proc);
         }
         catch (Exception ex)
         {
@@ -608,7 +652,20 @@ public sealed class RecorderMediaService : IDisposable
         }
     }
 
-    public async Task<RecorderStatus> StopInstantReplayBufferAsync()
+    public Task<RecorderStatus> StopInstantReplayBufferAsync() => StopReplayCoreAsync(null);
+
+    private async Task<RecorderStatus> StopReplayCoreAsync(Process? expected)
+    {
+        lock (_procLock)
+        {
+            if (_stoppingReplay || _replayProc == null || (expected != null && !ReferenceEquals(expected, _replayProc))) return GetStatus();
+            _stoppingReplay = true;
+        }
+        try { return await FinishReplayAsync(); }
+        finally { lock (_procLock) _stoppingReplay = false; }
+    }
+
+    private async Task<RecorderStatus> FinishReplayAsync()
     {
         Process? proc;
         lock (_procLock)
@@ -659,12 +716,17 @@ public sealed class RecorderMediaService : IDisposable
             return null;
         }
 
+        lock (_procLock)
+        {
+            if (_savingReplay || !IsReplayActive) return null;
+            _savingReplay = true;
+        }
         try
         {
             int maxSegs = Math.Max(2, (int)Math.Ceiling(_config.Current.Recorder.ReplayDurationSeconds / 3.0));
             var segs = Directory.GetFiles(_replayRingDir, "seg_*.ts")
                 .Select(f => new FileInfo(f))
-                .Where(fi => fi.Length > 1024)
+                .Where(fi => fi.Length > 1024 && (DateTime.UtcNow - fi.LastWriteTimeUtc).TotalMilliseconds >= 600)
                 .OrderBy(fi => fi.LastWriteTimeUtc)
                 .TakeLast(maxSegs)
                 .ToList();
@@ -675,20 +737,17 @@ public sealed class RecorderMediaService : IDisposable
                 return null;
             }
 
-            // Exclude newest segment if still actively written (< 1s old) to avoid partial frame corruption
-            if (segs.Count > 1 && (DateTime.UtcNow - segs[^1].LastWriteTimeUtc).TotalMilliseconds < 600)
-                segs.RemoveAt(segs.Count - 1);
-
             string listTxt = Path.Combine(_replayRingDir, "concat.txt");
             var sb = new StringBuilder();
             foreach (var s in segs)
                 sb.AppendLine($"file '{s.FullName.Replace("'", "'\\''")}'");
-            await File.WriteAllTextAsync(listTxt, sb.ToString(), Encoding.UTF8);
+            // FFmpeg concat treats a UTF-8 BOM as part of its first directive.
+            await File.WriteAllTextAsync(listTxt, sb.ToString(), new UTF8Encoding(false));
 
             string gameFolder = SanitizeFolderName(_telemetry.Latest.ForegroundProcess);
             string outDir = Path.Combine(_config.Current.Recorder.SaveDirectory, gameFolder);
             Directory.CreateDirectory(outDir);
-            string outFile = Path.Combine(outDir, $"Replay_{DateTime.Now:yyyyMMdd_HHmmss}.mp4");
+            string outFile = Path.Combine(outDir, $"Replay_{DateTime.Now:yyyyMMdd_HHmmss_fff}.mp4");
 
             var psi = new ProcessStartInfo(FfmpegPath,
                 $"-y -f concat -safe 0 -i \"{listTxt}\" -c copy -movflags +faststart \"{outFile}\"")
@@ -698,10 +757,7 @@ public sealed class RecorderMediaService : IDisposable
                 RedirectStandardError = true
             };
             using var p = Process.Start(psi);
-            if (p != null)
-                await WaitProcessDrainingStderrAsync(p, 45000);
-
-            if (File.Exists(outFile))
+            if (p != null && await WaitProcessDrainingStderrAsync(p, 45000) == 0 && HasContent(outFile))
             {
                 LastSavedFile = outFile;
                 ToastRequested?.Invoke($"최근 {_config.Current.Recorder.ReplayDurationSeconds}초 리플레이 저장됨");
@@ -713,6 +769,9 @@ public sealed class RecorderMediaService : IDisposable
         {
             AppLogger.Error("Recorder", "SaveInstantReplayAsync failed", ex);
         }
+        finally { lock (_procLock) _savingReplay = false; }
+        LastError = "리플레이 저장에 실패했습니다";
+        ToastRequested?.Invoke(LastError);
         return null;
     }
 

@@ -239,7 +239,7 @@ export function SidebarApp() {
   // Restore focus cleanly when Quick Menu window gains focus or becomes visible.
   useEffect(() => {
     const restore = () => {
-      rpc<DisplayAudioState>('display.getState').then(setDisplay).catch(() => {});
+      // The native host refreshes display state once per open.
       if (padMode) {
         window.setTimeout(() => {
           const a = document.activeElement;

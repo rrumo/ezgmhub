@@ -4,7 +4,7 @@ ezgmhub unified build, QA, packaging, and version-bump script.
 
 Pipeline highlights:
 - Auto-discovers .NET 8 SDK (%LOCALAPPDATA%\\Microsoft\\dotnet first, then PATH)
-- Stops lingering ezgmhub.exe instances cleanly to prevent publish file-lock errors
+- Never kills a running session or its recording to clear file locks
 - Protects user %LOCALAPPDATA%\\ezgmhub\\config.json with backup/restore around QA
 - Single-source version bump via src/EzgmHub.App/EzgmHub.App.csproj <Version>
 - Supports incremental frontend-only / backend-only builds, QA flags, and ZIP packaging
@@ -17,6 +17,7 @@ import shutil
 import subprocess
 import time
 import zipfile
+from verify_release import verify_release
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -59,6 +60,15 @@ def bump_version(new_ver: str) -> str:
     if count != 1:
         raise RuntimeError("Failed to update <Version> in EzgmHub.App.csproj")
     CSPROJ.write_text(updated, encoding="utf-8")
+    manifest = APP_DIR / "app.manifest"
+    manifest.write_text(re.sub(r'(<assemblyIdentity version=")[^"]+', rf'\g<1>{new_ver}.0', manifest.read_text(encoding="utf-8")), encoding="utf-8")
+    for name in ("package.json", "package-lock.json"):
+        package = FRONTEND_DIR / name
+        data = json.loads(package.read_text(encoding="utf-8"))
+        data["version"] = new_ver
+        if name == "package-lock.json":
+            data["packages"][""]["version"] = new_ver
+        package.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     print(f"[version] Bumped EzgmHub.App.csproj -> {new_ver}")
     return new_ver
 
@@ -72,13 +82,6 @@ def run_step(name: str, cmd: list[str], cwd: Path, env: dict | None = None) -> f
         raise SystemExit(f"[{name}] FAILED (exit {proc.returncode}) after {dt:.1f}s")
     print(f"[{name}] OK ({dt:.1f}s)")
     return dt
-
-
-def kill_running_ezgmhub() -> None:
-    res = subprocess.run(["taskkill", "/IM", EXE_NAME, "/F"], capture_output=True, text=True)
-    if res.returncode == 0:
-        print(f"[clean] Stopped running {EXE_NAME} to clear file locks")
-        time.sleep(0.5)
 
 
 def build_frontend() -> None:
@@ -108,6 +111,8 @@ def publish_backend(dotnet: str, out_dir: Path) -> None:
         "/p:PublishSingleFile=false",
     ]
     run_step("publish", cmd, cwd=APP_DIR, env=env)
+    for name in ("LICENSE", "THIRD_PARTY_NOTICES.md", "README.md", "README.ko.md"):
+        shutil.copy2(ROOT / name, out_dir / name)
     # Remove any leftover xml/pdb from previous incremental publishes in same dir
     removed = 0
     for pattern in ("*.pdb", "Microsoft.Web.WebView2.*.xml"):
@@ -170,7 +175,6 @@ def run_qa(exe_path: Path, flags: list[str]) -> None:
             if proc.returncode != 0:
                 raise SystemExit(f"[qa] {flag} FAILED (exit {proc.returncode})")
     finally:
-        kill_running_ezgmhub()
         if had_cfg and backup_path.exists():
             shutil.copy2(backup_path, cfg_path)
             backup_path.unlink(missing_ok=True)
@@ -183,12 +187,16 @@ def run_qa(exe_path: Path, flags: list[str]) -> None:
 def make_zip(out_dir: Path, zip_path: Path) -> None:
     t0 = time.perf_counter()
     zip_path.parent.mkdir(parents=True, exist_ok=True)
-    if zip_path.exists():
-        zip_path.unlink()
-    with zipfile.ZipFile(zip_path, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=6) as zf:
-        for p in out_dir.rglob("*"):
-            if p.is_file():
-                zf.write(p, arcname=str(Path(out_dir.name) / p.relative_to(out_dir)))
+    temp = zip_path.with_suffix(".zip.tmp")
+    try:
+        with zipfile.ZipFile(temp, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=6) as zf:
+            for p in sorted(out_dir.rglob("*")):
+                if p.is_file():
+                    zf.write(p, arcname=str(Path(zip_path.stem) / p.relative_to(out_dir)))
+        verify_release(temp, read_version())
+        temp.replace(zip_path)
+    finally:
+        temp.unlink(missing_ok=True)
     mb = zip_path.stat().st_size / 1048576
     print(f"[zip] Created {zip_path.name} ({mb:.1f} MB, {time.perf_counter() - t0:.1f}s)")
 
@@ -216,7 +224,6 @@ def main() -> None:
         return
 
     dotnet = find_dotnet()
-    kill_running_ezgmhub()
     publish_backend(dotnet, out_dir)
 
     exe_path = out_dir / EXE_NAME

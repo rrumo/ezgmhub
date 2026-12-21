@@ -13,6 +13,8 @@
         <WindowChrome CaptionHeight="0" ResizeBorderThickness="6" GlassFrameThickness="0" CornerRadius="0" />
     </WindowChrome.WindowChrome>
     <Grid>
+        <TextBlock Text="ezgmhub" FontSize="24" FontWeight="SemiBold" Foreground="#E8E8EB"
+                   HorizontalAlignment="Center" VerticalAlignment="Center" />
         <wv2:WebView2 x:Name="WebView" DefaultBackgroundColor="#FF101116" />
     </Grid>
 </Window>

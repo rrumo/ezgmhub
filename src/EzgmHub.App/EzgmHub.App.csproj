@@ -13,7 +13,7 @@
     <RootNamespace>EzgmHub</RootNamespace>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon Condition="Exists('app.ico')">app.ico</ApplicationIcon>
-    <Version>0.0.1</Version>
+    <Version>0.0.2</Version>
     <Product>ezgmhub</Product>
     <Description>Open-source monochrome gaming &amp; handheld companion hub for Windows</Description>
     <DebugType Condition="'$(Configuration)' == 'Release'">none</DebugType>

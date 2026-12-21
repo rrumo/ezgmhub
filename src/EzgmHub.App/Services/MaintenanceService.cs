@@ -76,11 +76,29 @@ public sealed class MaintenanceService : IDisposable
 
     private static IEnumerable<FileInfo> SafeFiles(string dir)
     {
+        // Streaming keeps large shader/temp scans from retaining every FileInfo until completion.
+        IEnumerator<FileInfo> files;
         try
         {
-            return new DirectoryInfo(dir).EnumerateFiles("*", new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true, AttributesToSkip = FileAttributes.ReparsePoint }).ToList();
+            files = new DirectoryInfo(dir).EnumerateFiles("*", new EnumerationOptions
+            {
+                RecurseSubdirectories = true,
+                IgnoreInaccessible = true,
+                AttributesToSkip = FileAttributes.ReparsePoint
+            }).GetEnumerator();
         }
-        catch { return []; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { yield break; }
+        using (files)
+        {
+            while (true)
+            {
+                bool more;
+                try { more = files.MoveNext(); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { yield break; }
+                if (!more) yield break;
+                yield return files.Current;
+            }
+        }
     }
 
     private static IEnumerable<DirectoryInfo> SafeDirs(string dir)
@@ -101,24 +119,30 @@ public sealed class MaintenanceService : IDisposable
 
     public string? Backup(string path)
     {
+        var temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try
         {
-            if (File.Exists(path)) File.Delete(path);
             _config.Flush(); // config writes are debounced; back up the current settings
-            using var zip = ZipFile.Open(path, ZipArchiveMode.Create);
-            foreach (var f in BackupFiles())
+            // Finish the central directory before replacing an existing backup.
+            using (var zip = ZipFile.Open(temp, ZipArchiveMode.Create))
             {
-                var full = Path.Combine(_config.DataDirectory, f);
-                if (File.Exists(full)) zip.CreateEntryFromFile(full, f);
+                foreach (var f in BackupFiles())
+                {
+                    var full = Path.Combine(_config.DataDirectory, f);
+                    if (f == "config.json" || File.Exists(full)) zip.CreateEntryFromFile(full, f);
+                }
+                var art = GameLibraryService.ArtDirectory;
+                if (Directory.Exists(art))
+                    foreach (var f in Directory.EnumerateFiles(art))
+                        if (ArtExts.Contains(Path.GetExtension(f), StringComparer.OrdinalIgnoreCase))
+                            zip.CreateEntryFromFile(f, "art/" + Path.GetFileName(f));
             }
-            var art = GameLibraryService.ArtDirectory;
-            if (Directory.Exists(art))
-                foreach (var f in Directory.GetFiles(art))
-                    zip.CreateEntryFromFile(f, "art/" + Path.GetFileName(f));
+            File.Move(temp, path, overwrite: true);
             return path;
         }
         catch (Exception ex)
         {
+            try { File.Delete(temp); } catch { }
             AppLogger.Error("Backup", "Backup failed", ex);
             return null;
         }
@@ -136,36 +160,53 @@ public sealed class MaintenanceService : IDisposable
     /// </summary>
     public (bool Ok, string Message) Restore(string path)
     {
+        var stage = PendingRestoreDir(_config.DataDirectory);
+        var temp = stage + "." + Guid.NewGuid().ToString("N");
         try
         {
+            if (Directory.Exists(stage)) return (false, "이미 복원을 예약했습니다. 먼저 앱을 다시 시작하세요");
             using var zip = ZipFile.OpenRead(path);
             if (zip.GetEntry("config.json") == null) return (false, "ezgmhub Backup 파일이 아닙니다");
-            var safety = Path.Combine(_config.DataDirectory, $"before_restore_{DateTime.Now:yyyyMMdd_HHmmss}.zip");
-            Backup(safety);
-
-            var stage = PendingRestoreDir(_config.DataDirectory);
-            if (Directory.Exists(stage)) Directory.Delete(stage, true);
-            Directory.CreateDirectory(stage);
+            Directory.CreateDirectory(temp);
             var allowed = BackupFiles();
             int n = 0;
             foreach (var e in zip.Entries)
             {
                 if (e.FullName.EndsWith('/')) continue;
                 string name = Path.GetFileName(e.FullName);
+                if (name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0) continue;
                 string? dest = null;
                 if (e.FullName.StartsWith("art/", StringComparison.OrdinalIgnoreCase) && ArtExts.Contains(Path.GetExtension(name).ToLowerInvariant()))
-                    dest = Path.Combine(stage, "art", name);
+                    dest = Path.Combine(temp, "art", name);
                 else if (allowed.Contains(e.FullName, StringComparer.OrdinalIgnoreCase))
-                    dest = Path.Combine(stage, name);
+                    dest = Path.Combine(temp, name);
                 if (dest == null) continue;
                 Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
-                e.ExtractToFile(dest, overwrite: true);
+                e.ExtractToFile(dest, overwrite: false);
+                if (dest.EndsWith(".json", StringComparison.OrdinalIgnoreCase))
+                {
+                    using var stream = File.OpenRead(dest);
+                    using var json = JsonDocument.Parse(stream);
+                    if (json.RootElement.ValueKind is not (JsonValueKind.Array or JsonValueKind.Object))
+                        throw new InvalidDataException(name);
+                    if (name.Equals("config.json", StringComparison.OrdinalIgnoreCase))
+                    {
+                        var cfg = json.RootElement.Deserialize<Models.AppConfig>(ConfigService.JsonOptions);
+                        if (cfg == null || cfg.ConfigVersion > Models.AppConfig.CurrentVersion)
+                            throw new InvalidDataException(name);
+                        cfg.Migrate();
+                    }
+                }
                 n++;
             }
+            var safety = Path.Combine(_config.DataDirectory, $"before_restore_{DateTime.Now:yyyyMMdd_HHmmss_fff}.zip");
+            if (Backup(safety) == null) return (false, "현재 설정을 백업하지 못해 복원을 취소했습니다");
+            Directory.Move(temp, stage);
             return (true, $"백업에서 {n}개 파일을 가져왔습니다. 다시 시작하면서 적용합니다");
         }
         catch (Exception ex)
         {
+            try { if (Directory.Exists(temp)) Directory.Delete(temp, true); } catch { }
             return (false, $"복원하지 못했습니다 ({ex.Message})");
         }
     }
@@ -191,15 +232,12 @@ public sealed class MaintenanceService : IDisposable
                 foreach (var f in Directory.GetFiles(art))
                     File.Copy(f, Path.Combine(artDir, Path.GetFileName(f)), overwrite: true);
             }
+            Directory.Delete(stage, true);
             AppLogger.Info("Backup", "Pending restore applied");
         }
         catch (Exception ex)
         {
             AppLogger.Error("Backup", "Applying pending restore failed", ex);
-        }
-        finally
-        {
-            try { Directory.Delete(stage, true); } catch { }
         }
     }
 
@@ -237,8 +275,7 @@ public sealed class MaintenanceService : IDisposable
     {
         try
         {
-            var stage = Path.Combine(Path.GetTempPath(), "AYANova_update");
-            if (Directory.Exists(stage)) Directory.Delete(stage, true);
+            var stage = Path.Combine(Path.GetTempPath(), "ezgmhub_update", Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(stage);
             string zipPath = localZip ?? Path.Combine(stage, "update.zip");
             if (localZip == null)
@@ -289,11 +326,14 @@ public sealed class MaintenanceService : IDisposable
                 $"tasklist /FI \"PID eq {pid}\" /FO CSV /NH | findstr /C:\",\\\"{pid}\\\",\" >nul && (timeout /t 1 /nobreak >nul & goto wait)\r\n" +
                 ":copy\r\n" +
                 $"robocopy \"{srcDir}\" \"{appDir}\" /E /R:3 /W:1 /NFL /NDL /NJH /NJS /XD tools >nul\r\n" +
+                "if errorlevel 8 exit /b 1\r\n" +
                 mirrorAssets +
+                "if errorlevel 8 exit /b 1\r\n" +
                 $"start \"\" \"{Path.Combine(appDir, "EzgmHub.exe")}\"\r\n" +
+                "del /q \"%~dp0update.zip\" >nul 2>&1\r\n" +
                 $"rd /s /q \"{extract}\" >nul 2>&1\r\n");
             using (Process.Start(new ProcessStartInfo("cmd.exe", $"/c \"{script}\"") { CreateNoWindow = true, UseShellExecute = false })) { }
-            return (true, "업데이트를 적용하려고 AYANova를 다시 시작합니다");
+            return (true, "업데이트를 적용하려고 ezgmhub를 다시 시작합니다");
         }
         catch (Exception ex)
         {

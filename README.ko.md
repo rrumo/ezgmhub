@@ -4,9 +4,17 @@
 
 **가볍고 빠른 Windows 네이티브 게임 허브, 인게임 퀵 메뉴 오버레이 및 핸드헬드 성능 컴패니언.**
 
-`ezgmhub` (`v0.0.1`)는 네이티브 .NET 8 WPF/WebView2 호스트와 빠른 React + TypeScript UI를 결합한 게이밍 허브입니다. 통합 게임 라이브러리, 실시간 성능 HUD, 녹화·인스턴트 리플레이, 컨트롤러 중심 탐색, 안전한 PawnIO 기반 하드웨어 제어를 일반 Windows PC와 AMD Ryzen 핸드헬드에서 모두 제공합니다.
+`ezgmhub` (`v0.0.2`)는 네이티브 .NET 8 WPF/WebView2 호스트와 빠른 React + TypeScript UI를 결합한 게이밍 허브입니다. 통합 게임 라이브러리, 실시간 성능 HUD, 녹화·인스턴트 리플레이, 컨트롤러 중심 탐색, 안전한 PawnIO 기반 하드웨어 제어를 일반 Windows PC와 AMD Ryzen 핸드헬드에서 모두 제공합니다.
 
 ---
+
+## 0.0.2 변경 사항
+
+퀵 메뉴를 닫으면 20초 뒤에 해당 화면의 메모리를 해제합니다. 홈을 트레이에 숨기거나 최소화하면 약 30초 뒤에 대기 중인 홈 화면도 해제합니다. 다시 열 때는 마지막으로 선택한 게임을 복원하느라 잠시 시간이 걸릴 수 있습니다. 설정이나 검색창을 열어 두었거나 요청을 처리 중이면 화면을 메모리에 유지합니다.
+
+라이브러리 버튼을 홈 상단으로 옮겼습니다. 인스턴트 리플레이 저장 오류를 수정하고, 녹화 파일을 내보내지 못하면 원본을 남기도록 했습니다. 복원을 예약하기 전에 백업 파일도 검사합니다.
+
+[Windows x64 포터블 ZIP 다운로드](https://github.com/rrumo/ezgmhub/releases/download/v0.0.2/ezgmhub_v0.0.2.zip) 후 기존 앱을 종료하고 새 폴더에 압축을 모두 풀어 `ezgmhub.exe`를 실행하세요. 기존 설정은 `%LOCALAPPDATA%\ezgmhub`에 유지됩니다.
 
 ## 주요 기능
 
@@ -69,8 +77,9 @@
 # 전체 빌드 (React 프론트엔드 + win-x64 자체 포함 .NET 퍼블리시)
 python scripts/release.py
 
-# 빌드 후 포터블 ZIP 패키징 -> dist/ezgmhub_v0.0.1.zip
+# 빌드 후 포터블 ZIP 패키징 -> dist/ezgmhub_v0.0.2.zip
 python scripts/release.py --zip
+python scripts/verify_release.py dist/ezgmhub_v0.0.2.zip
 
 # 백엔드만 빠르게 재빌드 (npm run build 생략)
 python scripts/release.py --skip-frontend
@@ -92,7 +101,7 @@ npm run build
 
 # 2. Windows x64 퍼블리시
 cd ../EzgmHub.App
-dotnet publish EzgmHub.App.csproj -c Release -r win-x64 --self-contained true -o ../../dist/ezgmhub_v0.0.1
+dotnet publish EzgmHub.App.csproj -c Release -r win-x64 --self-contained true -o ../../dist/ezgmhub_v0.0.2
 ```
 
 ---

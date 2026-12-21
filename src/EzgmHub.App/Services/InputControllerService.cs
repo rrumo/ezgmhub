@@ -682,6 +682,10 @@ public sealed class InputControllerService : IDisposable
                 else
                 {
                     IsConnected = false;
+                    IsMouseModeActive = false;
+                    _comboSinceTick = -1;
+                    _comboFired = false;
+                    _accumX = _accumY = 0;
                     RefreshForeground(); // GameInFront stays current without a pad too
                     _prevButtons = 0;
                     _lastRepeatDir = null;

@@ -156,6 +156,7 @@ export function UpdateGroup() {
   const [info, setInfo] = useState<UpdateInfo | null>(null);
   const [busy, setBusy] = useState(false);
   const progress = toolProgress?.toolId === 'update' ? toolProgress : null;
+  useEffect(() => setInfo(null), [config.integrations.updateRepo]);
 
   const check = async () => {
     setBusy(true);
@@ -183,7 +184,7 @@ export function UpdateGroup() {
         onCommit={(v) => patch('config.setIntegrations', { updateRepo: v })}
       />
       {config.integrations.updateRepo && (
-        <Action label={busy && !progress ? t('set.checking') : t('set.checkNew')} busy={busy && !progress} onClick={check}>
+        <Action label={busy && !progress ? t('set.checking') : t('set.checkNew')} busy={busy} onClick={check}>
           {info?.latest ? (info.newer ? t('set.updateAvailable', { ver: info.latest }) : t('set.upToDate')) : '›'}
         </Action>
       )}
@@ -191,7 +192,7 @@ export function UpdateGroup() {
       {info?.newer && info.asset && (
         <Action label={progress ? progress.message : t('set.updateTo', { ver: info.latest ?? '' })} tone="primary" busy={busy} onClick={() => apply({ url: info.asset })} />
       )}
-      <Action label={t('set.updateZip')} sub={t('set.updateZipSub')} onClick={() => apply({ local: true })} />
+      <Action label={t('set.updateZip')} sub={t('set.updateZipSub')} busy={busy} onClick={() => apply({ local: true })} />
     </Group>
   );
 }

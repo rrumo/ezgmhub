@@ -104,13 +104,15 @@ export function Slider({ label, sub, value, min, max, step = 1, unit = '', onCom
     if (timer.current) window.clearTimeout(timer.current);
     timer.current = window.setTimeout(() => onCommit(v), 220);
   };
-  const pct = ((local - min) / (max - min)) * 100;
+  const pct = max > min ? Math.max(0, Math.min(100, ((local - min) / (max - min)) * 100)) : 0;
+  const display = format ? format(local) : `${local}${unit}`;
   return (
     <div className="sys-row sys-row-slider">
       <RowText label={label} sub={sub} id={id} />
       <div className="sys-slider">
         <input
           type="range"
+          aria-valuetext={display}
           className="sys-range"
           aria-labelledby={id}
           min={min}
@@ -124,7 +126,7 @@ export function Slider({ label, sub, value, min, max, step = 1, unit = '', onCom
             commit(v);
           }}
         />
-        <span className="sys-val">{format ? format(local) : `${local}${unit}`}</span>
+        <span className="sys-val">{display}</span>
       </div>
     </div>
   );

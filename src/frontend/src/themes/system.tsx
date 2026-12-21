@@ -119,6 +119,7 @@ const LibTile = memo(function LibTile({ g, active, art, sort, locale, onPick, on
     <button
       type="button"
       className="lib-tile"
+      title={g.title}
       data-active={active ? 'true' : undefined}
       onFocus={() => onPick(g)}
       onClick={() => onPlay(g)}
@@ -187,7 +188,12 @@ export function LibraryGrid({ onClose, title, className, art = 'cover' }: {
     return false;
   });
   useEffect(() => { const timer = window.setTimeout(() => focusFirst(selectedGame ? '.lib-tile[data-active="true"]' : '.lib-tile'), 50); return () => window.clearTimeout(timer); }, []);
-  useEffect(() => { if (!shown.some((g) => g.id === selectedGame?.id)) window.setTimeout(() => focusFirst(shown.length ? '.lib-tile' : '.lib-filters [aria-selected="true"]'), 30); }, [filter]);
+  useEffect(() => {
+    document.querySelector<HTMLElement>('.lib-filters [aria-selected="true"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    if (shown.some((g) => g.id === selectedGame?.id)) return;
+    const timer = window.setTimeout(() => focusFirst(shown.length ? '.lib-tile' : '.lib-filters [aria-selected="true"]'), 30);
+    return () => window.clearTimeout(timer);
+  }, [filter]);
 
   return (
     <div className={`lib-overlay ${className ?? ''}`} role="dialog" aria-modal="true" aria-label={heading} data-nav-root>
@@ -203,7 +209,7 @@ export function LibraryGrid({ onClose, title, className, art = 'cover' }: {
       </div>
       <div className="lib-filters" role="tablist" aria-label={t('lib.view')}>
         {filters.map((f) => (
-          <button key={f.id} type="button" role="tab" aria-selected={filter === f.id} onClick={() => { sfx('tab'); setFilter(f.id); }}>{f.label}</button>
+          <button key={f.id} type="button" role="tab" title={f.label} aria-selected={filter === f.id} onClick={() => { sfx('tab'); setFilter(f.id); }}>{f.label}</button>
         ))}
       </div>
       <div className="lib-grid" data-art={art} data-nav-zone="grid">

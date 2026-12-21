@@ -28,7 +28,11 @@ public sealed class BatteryLogService : IDisposable
 
     public Func<string>? CurrentGameProvider { get; set; }
 
-    public void Start() => _timer ??= new System.Threading.Timer(_ => Record(), null, 15_000, 60_000);
+    public void Start()
+    {
+        if (_telemetry.HasBattery)
+            _timer ??= new System.Threading.Timer(_ => Record(), null, 15_000, 60_000);
+    }
 
     private void Record()
     {
@@ -43,7 +47,7 @@ public sealed class BatteryLogService : IDisposable
                 _samples.Add(sample);
                 long cutoff = DateTimeOffset.UtcNow.AddHours(-48).ToUnixTimeSeconds();
                 if (_samples.Count > 0 && _samples[0].T < cutoff) _samples.RemoveAll(x => x.T < cutoff);
-                if (++_sinceSave >= 10) { _sinceSave = 0; Save(); }
+                if (++_sinceSave >= 10) Save();
             }
         }
         catch { }
@@ -54,6 +58,7 @@ public sealed class BatteryLogService : IDisposable
         try
         {
             ConfigService.WriteAtomic(_path, JsonSerializer.Serialize(_samples));
+            _sinceSave = 0;
         }
         catch { }
     }
@@ -67,6 +72,6 @@ public sealed class BatteryLogService : IDisposable
     public void Dispose()
     {
         _timer?.Dispose();
-        lock (_lock) Save();
+        lock (_lock) { if (_sinceSave > 0) Save(); }
     }
 }
