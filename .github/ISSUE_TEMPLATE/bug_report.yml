@@ -1,0 +1,45 @@
+name: Bug report · 버그 제보
+description: Report a crash, visual issue or unexpected behavior. 오류가 발생한 과정을 알려 주세요.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        English or 한국어 is welcome. Issues are public. Remove account names, file paths, keys and private notifications from screenshots and logs. Please do not attach your full config.
+        공개 게시물입니다. 스크린샷과 로그에서 계정명, 파일 경로, 키, 개인 알림을 가려 주세요. 설정 파일 전체는 올리지 마세요.
+  - type: input
+    id: version
+    attributes:
+      label: Version · 앱 버전
+      placeholder: v0.0.2
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Device and Windows version · 기기와 Windows 버전
+      placeholder: AYANEO 2, Windows 11 24H2, Ryzen 7 6800U
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps to reproduce · 재현 방법
+      description: Include the game, input method and power source if relevant. 관련 게임, 입력 방식, 전원 연결 여부도 적어 주세요.
+      placeholder: |
+        1.
+        2.
+        3.
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: Expected and actual behavior · 기대한 동작과 실제 결과
+      description: Include any error message. 오류 메시지가 있다면 함께 적어 주세요.
+    validations:
+      required: true
+  - type: textarea
+    id: extras
+    attributes:
+      label: Supporting details · 추가 정보
+      description: Optional screenshots, relevant log lines or tool versions (FFmpeg, PawnIO, RTSS). 필요한 부분만 첨부해 주세요.

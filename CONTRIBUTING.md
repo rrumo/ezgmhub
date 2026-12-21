@@ -1,90 +1,57 @@
 # Contributing to ezgmhub
 
-Thank you for your interest in contributing to `ezgmhub`. This guide covers the repository layout, local development setup, verification steps, and pull request standards.
+[English overview](README.md) · [한국어 소개](README.ko.md) · [Report a bug or request a feature](https://github.com/rrumo/ezgmhub/issues/new/choose)
 
----
+Reports and pull requests in English or Korean are welcome. For a new hardware backend, describe the model, firmware and controls in an issue first. Keep account names, full configuration files, keys and personal paths out of public reports.
 
-## Repository Structure
+## Preview the interface
 
-```text
-ezgmhub/
-├── src/
-│   ├── EzgmHub.App/        # .NET 8 WPF + WebView2 host, services, native/hardware bridges
-│   └── frontend/           # React + TypeScript + Vite + Tailwind CSS UI
-├── scripts/
-│   └── release.py          # Unified build, QA, version-bump, and packaging pipeline
-├── LICENSE                 # MIT License
-├── THIRD_PARTY_NOTICES.md  # Open-source & third-party component attributions
-└── README.md / README.ko.md
-```
-
----
-
-## Development Setup
-
-### Prerequisites
-- Windows 10 (19041+) or Windows 11 (x64)
-- [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0)
-- [Node.js 20+](https://nodejs.org/) with `npm`
-- [Python 3.10+](https://www.python.org/)
-
-### Frontend Development
+Use Node.js 22 with npm. From the repository root, run these commands in PowerShell.
 
 ```powershell
-cd src/frontend
+Set-Location src/frontend
 npm ci
-npm run dev       # Vite dev server for UI iteration
-npm run build     # TypeScript check + production bundle into ../EzgmHub.App/wwwroot + CSS audit
+npm run dev
 ```
 
-### Full App Build & Local Verification
+Open the local URL printed by Vite. Append `?lang=en` or `?lang=ko` to switch languages, or `?pc=1&lang=en` to preview a desktop PC. The browser uses [sample data](src/frontend/src/mock.ts). It cannot validate real hardware, global shortcuts, game detection or recording.
 
-Use `scripts/release.py` to build and validate the end-to-end desktop application:
+Run `npm run build` in the same directory to check TypeScript, bundle the UI into `src/EzgmHub.App/wwwroot` and run the CSS audit.
+
+## Build and verify on Windows
+
+Install the [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0), [Node.js 22](https://nodejs.org/) and [Python 3.12](https://www.python.org/). Run the following from the **repository root** on Windows x64.
 
 ```powershell
-# Full build (frontend + self-contained win-x64 publish)
-python scripts/release.py
-
-# Fast C#-only rebuild while iterating on backend services
-python scripts/release.py --skip-frontend
-
-# Run automated checks (safely backs up and restores %LOCALAPPDATA%\ezgmhub\config.json)
-python scripts/release.py --test
-
-# Optional extended audits (hardware shortcuts & live UI check)
-python scripts/release.py --qa-keys --qa-live
+python -X utf8 scripts/release.py --zip
 ```
 
-> **Note:** Running `scripts/release.py` stops any running `ezgmhub.exe` instance to prevent publish file-lock errors. Hardware diagnostic checks (`--diag`) may exercise EC/TDP paths on supported devices; run them intentionally on hardware you control.
+This is the same command used by [Windows CI](https://github.com/rrumo/ezgmhub/actions/workflows/windows.yml). It installs frontend dependencies when needed, builds the UI, publishes the self-contained WPF host and verifies the ZIP under `dist/`. The [archive check](scripts/verify_release.py) tests CRCs, required runtime files and frontend entry points. It rejects duplicate Windows paths and common local data files. The build does not launch ezgmhub. If a previous build has locked files, finish recording and exit it from the tray before retrying.
 
----
+| Task | Command from the repository root |
+| --- | --- |
+| Rebuild just the UI | `python -X utf8 scripts/release.py --frontend-only` |
+| Reuse an existing frontend build | `python -X utf8 scripts/release.py --skip-frontend` |
+| Recheck an existing archive | `python -X utf8 scripts/verify_release.py dist/ezgmhub_v0.0.2.zip` |
 
-## Engineering & Design Guidelines
+> [!WARNING]
+> The optional `--test` flag launches the app with `--self-test` and `--diag`. Diagnostics can change fan or power settings on supported devices. The `--qa-keys` and `--qa-live` flags also run the desktop app. These checks are optional and excluded from CI. Only run them on a device you control, after reviewing the relevant code.
 
-1. **Hardware Safety & Graceful Degradation**
-   - Clamp and validate all user-supplied or migrated hardware values (TDP watts, fan curves, thermal caps, deadzones) before sending them to Ryzen SMU or EC bridges.
-   - Never assume handheld-specific hardware or drivers are present; every feature must degrade cleanly on standard Windows desktops and laptops.
-   - **No unsigned kernel drivers:** Do not reintroduce `inpoutx64` or other unsigned ring-0 drivers. Low-level hardware access must use signed, open-source PawnIO modules or standard Win32/WMI/DXGI APIs.
-2. **UI, Theme & Localization Parity**
-   - Keep the UI aligned with `ezgmhub`'s monochrome Dark and Light themes and ensure both keyboard/gamepad focus navigation and mouse/touch interaction work cleanly.
-   - Add both English (`en`) and Korean (`ko`) strings for any new user-facing copy.
-3. **Configuration Compatibility**
-   - Keep `config.json` backwards-compatible. When introducing or renaming config fields, provide safe defaults and migration logic in `AppConfig.Migrate()`.
-4. **Repository Hygiene**
-   - Never commit build outputs (`bin/`, `obj/`, `dist/`, `wwwroot/`, `node_modules/`), logs, personal API keys, or `*.local.json` files.
-   - If you add or update a third-party dependency or native binary, update `THIRD_PARTY_NOTICES.md` in the same pull request.
+## Where to make changes
 
----
+| Area | Start here |
+| --- | --- |
+| Windows lifecycle, tray, commands and windows | [App.xaml.cs](src/EzgmHub.App/App.xaml.cs) |
+| Game discovery, recording and hardware services | [Services](src/EzgmHub.App/Services) |
+| Messages between the UI and the host | [bridge.ts](src/frontend/src/bridge.ts) and [BridgeRouter.cs](src/EzgmHub.App/Services/BridgeRouter.cs) |
+| Configuration defaults and migrations | [AppModels.cs](src/EzgmHub.App/Models/AppModels.cs) |
+| Screens and translations | [Sections](src/frontend/src/sections) and [English / Korean strings](src/frontend/src/i18n) |
+| Packaging and verification | [scripts](scripts) |
 
-## Submitting a Pull Request
+## Before opening a pull request
 
-1. Fork the repository and create a focused branch from `main` (e.g., `fix/sidebar-focus` or `feat/gog-scanner`).
-2. Keep commits clean and scoped to a single change or feature.
-3. Run `npm run build` in `src/frontend` and `python scripts/release.py --test` before opening your PR.
-4. In the PR description, include:
-   - What changed and why
-   - How you verified it (commands run, UI states checked)
-   - Hardware/OS environment tested (e.g., Windows 11 desktop, AYANEO 2, PawnIO installed or not)
-   - Before/after screenshots for UI changes
-
-For larger architectural proposals or new hardware backends, open an issue first to discuss scope and safety constraints.
+- Keep the change focused. Describe the problem, the fix, tests run and anything you could not verify.
+- For UI changes, check both languages, both themes and keyboard or gamepad focus. Include a compact-window screenshot with personal data hidden.
+- For native changes, preserve existing profiles and handle missing drivers and unsupported devices. Validate hardware values before applying them. Keep low-level access on supported driver paths and do not add unsigned kernel drivers.
+- Run the relevant checks above. For packaging or host changes, include the portable build result and your Windows version.
+- Keep build outputs, logs and user data out of Git. Update [third-party notices](THIRD_PARTY_NOTICES.md) when dependencies or bundled binaries change.

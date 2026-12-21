@@ -1,170 +1,79 @@
-# ezgmhub
+<h1 align="center"><img src="src/frontend/public/favicon.svg" width="38" height="38" align="absmiddle" alt=""> ezgmhub</h1>
 
-English | [한국어](README.ko.md)
+<p align="center">
+  <strong>A controller-first game launcher for Windows handhelds and PCs.</strong><br>
+  Pick a game, adjust the volume mid-match and save the last 30 seconds of play.
+</p>
 
-**A lightweight native Windows gaming hub, in-game quick-menu overlay, and handheld performance companion.**
+<p align="center">
+  <a href="https://github.com/rrumo/ezgmhub/releases/download/v0.0.2/ezgmhub_v0.0.2.zip"><strong>Download v0.0.2 for Windows x64</strong></a> ·
+  <a href="https://github.com/rrumo/ezgmhub/releases/latest">Release notes</a> ·
+  <a href="docs/controls.md">Controls</a> ·
+  <a href="README.ko.md">한국어</a>
+</p>
 
-`ezgmhub` (`v0.0.2`) pairs a native .NET 8 WPF/WebView2 host with a fast React + TypeScript interface. It brings a unified game launcher, real-time performance HUD, capture & instant replay, controller-first navigation, and safe PawnIO-based hardware control to Windows PCs and AMD Ryzen handhelds.
+<p align="center">
+  <a href="docs/images/home-en.png"><img src="docs/images/home-en.png" width="74%" alt="Home with the game carousel, playtime and controller prompts"></a><a href="docs/images/sidebar-en.png"><img src="docs/images/sidebar-en.png" width="25.1%" alt="Quick Menu showing game performance and handheld controls"></a>
+  <br><sub>Home and Quick Menu in demo mode. Playtime and sensor readings are simulated. Game artwork belongs to its respective owners.</sub>
+</p>
 
----
+## Get started
 
-## What's new in 0.0.2
+Use Windows 11 or Windows 10 build 19041 or later on x64. The ZIP includes .NET 8. The interface needs the [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/).
 
-The Quick Menu releases its WebView after 20 seconds out of sight. An idle Home page can also release its renderer after 30 seconds in the tray or minimized. Returning may take a moment while the page reloads with the last selected game. Open settings, searches, dialogs and pending requests keep the page in memory.
+1. If ezgmhub is running, exit it from the system tray. Extract the entire [portable ZIP](https://github.com/rrumo/ezgmhub/releases/download/v0.0.2/ezgmhub_v0.0.2.zip) to a new folder and run `ezgmhub.exe`.
+2. Select a game on Home and press `A`. Missing a game? Drop its executable (`.exe`) or shortcut (`.lnk`) onto the window.
+3. Press `Ctrl + Alt + A` in a game to open the Quick Menu. Use `Ctrl + Alt + H` to bring the hub back.
 
-The library now opens from the top toolbar. This release also fixes instant replay exports, preserves source recordings when an export fails and validates backups before scheduling a restore.
+> [!NOTE]
+> Automatic optimization is on by default on supported devices. Starting a game or plugging in can change performance settings. Review **Performance → Auto Optimization** on first launch.
 
-[Download the Windows x64 portable ZIP](https://github.com/rrumo/ezgmhub/releases/download/v0.0.2/ezgmhub_v0.0.2.zip). Exit the previous version, extract the full archive to a new folder and run `ezgmhub.exe`. Existing settings remain under `%LOCALAPPDATA%\ezgmhub`.
+## From library to replay
 
-## Key Features
+**Find your games.** ezgmhub scans Steam and Epic Games first, then looks for GOG, Ubisoft Connect, Xbox, EA and Battle.net titles. Detection depends on how each game was installed. Games still use their original launchers and accounts.
 
-- **Unified Game Library** — Auto-discovers installed games from Steam, Epic Games, Xbox / Game Pass, GOG, Battle.net, and desktop shortcuts. Supports custom covers/heroes, collections, playtime history, per-game profiles, and Spotlight quick search.
-- **In-Game Quick-Menu & HUD** — Slide-out overlay for TDP presets, thermal/battery targets, brightness, volume, Bluetooth audio switching, macros, virtual keyboard/touchpad, and Magpie upscaling. Includes a lightweight ETW/RTSS FPS & frametime HUD.
-- **Safe Handheld Performance Control** — Adjusts Ryzen SMU TDP, fan curves, battery charge limits/bypass, and RGB lighting through signed **PawnIO** modules (with `libryzenadj.dll` fallback). No unsigned kernel drivers (`inpoutx64` removed).
-- **Per-Game Auto-Tune** — Learns per-game TDP, refresh rate, and FPS cap targets on battery vs. AC power, plus wake-up recovery after sleep/hibernate.
-- **Capture & Instant Replay** — One-tap screenshots, hardware-accelerated video recording (AMD AMF / Intel QSV / x264 via FFmpeg), and rolling instant replay clips.
-- **Controller & Touch First** — Full XInput UI navigation, automatic desktop mouse mode (switches back to gamepad automatically in games), customizable button chords, macros, and touchscreen edge gestures.
+**Adjust settings in-game.** Switch audio outputs or bring up the on-screen keyboard from the Quick Menu. The HUD shows FPS and frame times. On compatible hardware, the optimizer learns separate power limits for each game on battery and AC power.
 
-## Design & Localization Highlights
+**Save a moment.** Press `Ctrl + Alt + P` for a screenshot. For video and instant replay, install FFmpeg. Turn on **Capture → Replay Buffer** each time you start the app, then press `Ctrl + Alt + S` to save the last 30 seconds by default.
 
-- **Monochrome Dark & Light Modes** — High-contrast, distraction-free monochrome palette in both Dark and Light appearances, paired with customizable quick-menu opacity and a Reduce Motion toggle.
-- **Built-in English & Korean (`EN` / `KO`)** — Instant bilingual UI switching with bundled `Pretendard` webfonts for crisp Latin and Korean legibility on both handheld and desktop displays.
+## What works on your device
 
----
+| Feature | Requirements |
+| --- | --- |
+| Library, search, play history and screenshots | Windows x64 with WebView2. English and Korean, light and dark themes |
+| Controller navigation and edge swipes | An XInput controller and a touchscreen, respectively |
+| Recording and replay | [FFmpeg](https://ffmpeg.org/download.html). Put `ffmpeg.exe` and `ffprobe.exe` in the app’s `tools` folder or on your Windows `PATH` |
+| Power limits (TDP) and thermal controls | A supported AMD Ryzen APU with [PawnIO](https://github.com/namazso/PawnIO) or a compatible RyzenAdj setup |
+| Fan curves, charge limits, RGB and hardware buttons | Designed around AYANEO 2. Fan, charging and lighting controls depend on firmware and PawnIO support |
 
-## Supported Hardware Matrix
+Optional integrations include [Magpie](https://github.com/Blinue/Magpie) for upscaling and RTSS for frame limiting.
 
-| Capability | AYANEO 2 / AMD Ryzen Handhelds | Universal Windows 10/11 PCs |
-| :--- | :---: | :---: |
-| Game library, collections, playtime & Spotlight | Full | Full |
-| Quick-menu overlay, HUD (ETW/RTSS), display & audio | Full | Full |
-| XInput navigation, desktop mouse mode & macros | Full | Full |
-| Screenshots, FFmpeg recording & instant replay | Full | Full |
-| Magpie upscaling integration | Full | Full |
-| Touch edge gestures & virtual keyboard/touchpad | Full | Touch-capable PCs |
-| Ryzen SMU TDP & thermal limits (PawnIO / `libryzenadj`) | Full | Supported AMD Ryzen APUs |
-| EC fan curves, charge limit/bypass, RGB & hardware keys | Full (AYANEO 2 EC) | Gracefully disabled |
+## FAQ
 
-> On non-handheld PCs or systems without PawnIO installed, hardware-specific EC/SMU panels degrade cleanly without crashing or blocking launcher features.
+<details>
+<summary>Why does Home take a moment to reopen?</summary>
 
----
+In v0.0.2, the Quick Menu releases its web view 20 seconds after it closes. An idle Home page can release its renderer after about 30 seconds minimized or in the tray. Reopening restores your selected game. Settings, searches and pending requests keep the page in memory.
 
-## Requirements
+The [release notes](https://github.com/rrumo/ezgmhub/releases/tag/v0.0.2) include the memory measurements and test conditions.
 
-### Runtime
-- **OS:** Windows 10 (build 19041+) or Windows 11 (64-bit)
-- **.NET 8 Desktop Runtime:** Included in self-contained release builds (`dist/ezgmhub_v<ver>.zip`); required separately only for framework-dependent builds
-- **Microsoft Edge WebView2 Runtime:** Pre-installed on Windows 11 and modern Windows 10 systems
+</details>
 
-### Optional Integrations
-- **[PawnIO](https://github.com/namazso/PawnIO):** Recommended for Ryzen SMU TDP control and AYANEO EC fan/RGB/charge management (compatible with Windows Memory Integrity / HVCI)
-- **FFmpeg:** Required for video recording and instant replay (auto-detected on `PATH` or configured in settings)
-- **[Magpie](https://github.com/Blinue/Magpie):** Optional upscaling integration (FSR, NIS, Lanczos, Anime4K, Nearest)
-- **RTSS (RivaTuner Statistics Server):** Optional frame-rate cap and telemetry integration
+<details>
+<summary>Where are my settings and captures after an upgrade?</summary>
 
----
+Settings and play history stay in `%LOCALAPPDATA%\ezgmhub`. Captures go to **Videos → ezgmhub** by default. On first launch, if there is no existing ezgmhub configuration, the app can import local AYANova settings and history once. It leaves the originals in place.
 
-## Building from Source
+</details>
 
-### Prerequisites
-- [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0) (`net8.0-windows10.0.19041.0`)
-- [Node.js 20+](https://nodejs.org/) (with `npm`)
-- [Python 3.10+](https://www.python.org/) (for `scripts/release.py`)
+## Development
 
-### Unified Build Script (Recommended)
+[![Windows build](https://github.com/rrumo/ezgmhub/actions/workflows/windows.yml/badge.svg?branch=main)](https://github.com/rrumo/ezgmhub/actions/workflows/windows.yml)
 
-```powershell
-# Full build (React frontend + self-contained win-x64 .NET publish)
-python scripts/release.py
-
-# Build and package portable zip -> dist/ezgmhub_v0.0.2.zip
-python scripts/release.py --zip
-python scripts/verify_release.py dist/ezgmhub_v0.0.2.zip
-
-# Fast backend-only rebuild (skip npm run build)
-python scripts/release.py --skip-frontend
-
-# Frontend-only rebuild into src/EzgmHub.App/wwwroot
-python scripts/release.py --frontend-only
-
-# Build + automated QA (--self-test, --diag, --qa-keys, --qa-live)
-python scripts/release.py --test --qa-keys --qa-live
-```
-
-### Manual Steps
+The desktop host uses .NET 8, WPF and WebView2. The UI uses React and TypeScript. On Windows with the .NET 8 SDK, Node.js 22 and Python 3.12, build and verify the portable ZIP from the repository root.
 
 ```powershell
-# 1. Build frontend into src/EzgmHub.App/wwwroot
-cd src/frontend
-npm ci
-npm run build
-
-# 2. Publish Windows x64 app
-cd ../EzgmHub.App
-dotnet publish EzgmHub.App.csproj -c Release -r win-x64 --self-contained true -o ../../dist/ezgmhub_v0.0.2
+python -X utf8 scripts/release.py --zip
 ```
 
----
-
-## Default Controls
-
-### Global Keyboard Hotkeys
-
-| Action | Default Shortcut |
-| :--- | :--- |
-| Toggle Quick-Menu Sidebar | `Ctrl + Alt + A` |
-| Toggle Main Hub | `Ctrl + Alt + H` |
-| Start / Stop Recording | `Ctrl + Alt + R` |
-| Save Instant Replay | `Ctrl + Alt + S` |
-| Take Screenshot | `Ctrl + Alt + P` |
-| Toggle Virtual Keyboard | `Ctrl + Alt + K` |
-| Toggle Desktop Mouse Mode | `Ctrl + Alt + M` |
-
-### Gamepad (XInput)
-
-| Input | Default Action |
-| :--- | :--- |
-| D-Pad / Left Stick | Navigate UI (or move cursor in Desktop Mouse Mode) |
-| `A` / `B` | Confirm / Back |
-| `LB` / `RB` | Switch sections or tabs |
-| Hold `LB + RB + Start` (0.7s on desktop) | Toggle Desktop Mouse Mode |
-
-### AYANEO Hardware Buttons
-
-| Button | Short Tap | Hold (0.55s) |
-| :--- | :--- | :--- |
-| `AYA` | Toggle Quick-Menu Sidebar | Toggle Main Hub |
-| `Small (Home)` | Show Desktop | Toggle Main Hub |
-| `LC` | Take Screenshot | Start / Stop Recording |
-| `RC` | Toggle On-Screen Keyboard | Toggle Virtual Touchpad |
-| `=` (Equals) | Open Spotlight | Open Task Manager |
-
-### Touch Edge Gestures
-
-| Edge Swipe | Default Action |
-| :--- | :--- |
-| Right Edge | Toggle Quick-Menu Sidebar |
-| Left Edge | Back / Spotlight (Screenshot while in-game) |
-| Top Edge | Open Spotlight |
-| Bottom Edge | Toggle On-Screen Keyboard |
-
-All hotkeys, button mappings, and edge gestures can be customized inside **Settings**.
-
----
-
-## Migrating from Legacy Setups
-
-- **Configuration & Logs:** `ezgmhub` stores its settings and logs in `%LOCALAPPDATA%\ezgmhub\` (`config.json`) and saves captures to `%USERPROFILE%\Videos\ezgmhub\` by default.
-- **Importing Legacy Config:** If you previously used an older local configuration (such as `%LOCALAPPDATA%\AYANova\config.json`), you can copy `config.json` into `%LOCALAPPDATA%\ezgmhub\config.json` before launching; `ezgmhub` automatically sanitizes and migrates older config fields on startup.
-- **Driver Transition:** Legacy `inpoutx64` support was removed for security and HVCI compatibility. Install **PawnIO** to enable hardware TDP, fan curve, charge limit, and RGB control.
-
----
-
-## Contributing
-
-Contributions, bug reports, and hardware compatibility feedback are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md) for development setup and pull request guidelines.
-
-## License & Third-Party Credits
-
-`ezgmhub` is released under the [MIT License](LICENSE).
-Third-party licenses and upstream source attributions (PawnIO, RyzenAdj, LibreHardwareMonitor, HidSharp, NAudio, WebView2, TraceEvent, Pretendard, React, Vite, Lucide) are documented in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+[Contributing](CONTRIBUTING.md) · [Report a bug](https://github.com/rrumo/ezgmhub/issues/new?template=bug_report.yml) · [Suggest a feature](https://github.com/rrumo/ezgmhub/issues/new?template=feature_request.yml) · [MIT](LICENSE) · [Third-party notices](THIRD_PARTY_NOTICES.md)

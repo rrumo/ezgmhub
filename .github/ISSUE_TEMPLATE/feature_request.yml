@@ -1,0 +1,22 @@
+name: Feature request · 기능 제안
+description: Suggest a change to ezgmhub. 개선하고 싶은 점을 알려 주세요.
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do? · 어떤 상황에서 필요한가요?
+      description: Describe what gets in your way today. 지금 불편한 점을 알려 주세요.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed behavior · 원하는 동작
+      description: A concrete example helps. 실제 사용 예시를 적어 주시면 도움이 됩니다.
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Device or input method · 기기 또는 입력 방식
+      placeholder: Windows PC, XInput, touchscreen
