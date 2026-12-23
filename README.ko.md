@@ -2,12 +2,19 @@
 
 <p align="center">
   <strong>Windows 휴대용 게임기와 PC를 위한 게임 런처입니다.</strong><br>
-  게임패드로 게임을 고르고 플레이 중에는 빠른 메뉴에서 볼륨과 밝기를 조절할 수 있습니다.
+  Steam, Epic, GOG, Xbox, EA, Ubisoft, Battle.net 라이브러리를 찾고, 게임 중 빠른 메뉴를 열고, 직전 30초를 저장할 수 있습니다.
 </p>
 
 <p align="center">
-  <a href="https://github.com/rrumo/ezgmhub/releases/download/v0.0.2/ezgmhub_v0.0.2.zip"><strong>Windows x64용 v0.0.2 다운로드</strong></a> ·
-  <a href="https://github.com/rrumo/ezgmhub/releases/latest">최신 릴리스</a> ·
+  <a href="https://github.com/rrumo/ezgmhub/releases/latest"><img src="https://img.shields.io/github/v/release/rrumo/ezgmhub?label=release" alt="최신 릴리스"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/rrumo/ezgmhub" alt="MIT 라이선스"></a>
+  <a href="https://github.com/rrumo/ezgmhub/actions/workflows/windows.yml"><img src="https://github.com/rrumo/ezgmhub/actions/workflows/windows.yml/badge.svg?branch=main" alt="Windows 빌드"></a>
+</p>
+
+<p align="center">
+  <a href="https://github.com/rrumo/ezgmhub/releases/latest"><strong>최신 릴리스 다운로드</strong></a> ·
+  <a href="https://rrumo.github.io/ezgmhub/">소개 페이지</a> ·
+  <a href="https://github.com/rrumo/ezgmhub/releases/download/v0.0.2/ezgmhub_v0.0.2.zip">v0.0.2 ZIP</a> ·
   <a href="docs/controls.ko.md">조작법</a> ·
   <a href="README.md">English</a>
 </p>
@@ -16,6 +23,13 @@
   <a href="docs/images/home-ko.png"><img src="docs/images/home-ko.png" width="74%" alt="게임 목록과 플레이 시간, 게임패드 조작법이 보이는 홈 화면"></a><a href="docs/images/sidebar-ko.png"><img src="docs/images/sidebar-ko.png" width="25.1%" alt="게임 성능과 기기 설정을 보여 주는 빠른 메뉴"></a>
   <br><sub>홈과 빠른 메뉴의 데모 화면입니다. 플레이 시간과 센서 수치는 예시이며 게임 이미지의 권리는 각 권리자에게 있습니다.</sub>
 </p>
+
+## 주요 기능
+
+- **게임패드 중심 라이브러리.** Steam과 Epic Games를 먼저 검색한 뒤 GOG, Ubisoft Connect, Xbox, EA, Battle.net에서 설치한 게임도 찾습니다. 설치 방식에 따라 일부 게임은 목록에 나타나지 않을 수 있습니다. 게임 실행에 필요한 원래 런처와 계정은 그대로 사용합니다.
+- **게임 중 빠른 메뉴.** `Ctrl + Alt + A`로 빠른 메뉴를 엽니다. 오디오 출력 장치를 바꾸거나 화상 키보드를 열 수 있습니다. HUD를 켜면 화면에 초당 프레임 수와 프레임 시간이 표시됩니다.
+- **게임별 TDP 최적화.** 호환 기기에서는 자동 최적화가 게임별로 배터리 사용 시와 전원 연결 시의 전력 한도를 따로 학습합니다.
+- **즉시 리플레이.** FFmpeg를 설치하고 **캡처 → 리플레이 버퍼**를 켠 뒤 `Ctrl + Alt + S`로 저장합니다. 기본 저장 구간은 30초입니다.
 
 ## 처음 실행하기
 
@@ -68,12 +82,12 @@ v0.0.2는 빠른 메뉴를 닫고 20초가 지나면 해당 화면을 메모리�
 
 ## 개발과 참여
 
-[![Windows build](https://github.com/rrumo/ezgmhub/actions/workflows/windows.yml/badge.svg?branch=main)](https://github.com/rrumo/ezgmhub/actions/workflows/windows.yml)
-
 데스크톱 앱은 .NET 8, WPF, WebView2로 만들었고 화면은 React와 TypeScript로 구현했습니다. Windows에 .NET 8 SDK, Node.js 22, Python 3.12를 설치한 뒤 저장소 루트에서 아래 명령을 실행하면 배포용 ZIP을 만들고 검사합니다.
 
 ```powershell
 python -X utf8 scripts/release.py --zip
 ```
+
+정적 소개 페이지는 [`site/`](site/)에 있으며 `main`에서 [GitHub Pages](https://rrumo.github.io/ezgmhub/)로 게시됩니다.
 
 [기여 가이드](CONTRIBUTING.md) · [버그 제보](https://github.com/rrumo/ezgmhub/issues/new?template=bug_report.yml) · [기능 제안](https://github.com/rrumo/ezgmhub/issues/new?template=feature_request.yml) · [MIT](LICENSE) · [외부 구성 요소와 라이선스](THIRD_PARTY_NOTICES.md)
