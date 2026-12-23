@@ -2,12 +2,19 @@
 
 <p align="center">
   <strong>A controller-first game launcher for Windows handhelds and PCs.</strong><br>
-  Pick a game, adjust the volume mid-match and save the last 30 seconds of play.
+  Scan Steam, Epic, GOG, Xbox, EA, Ubisoft, and Battle.net libraries. Open the Quick Menu in-game and save the last 30 seconds of play.
 </p>
 
 <p align="center">
-  <a href="https://github.com/rrumo/ezgmhub/releases/download/v0.0.2/ezgmhub_v0.0.2.zip"><strong>Download v0.0.2 for Windows x64</strong></a> ·
-  <a href="https://github.com/rrumo/ezgmhub/releases/latest">Release notes</a> ·
+  <a href="https://github.com/rrumo/ezgmhub/releases/latest"><img src="https://img.shields.io/github/v/release/rrumo/ezgmhub?label=release" alt="Latest release"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/rrumo/ezgmhub" alt="MIT license"></a>
+  <a href="https://github.com/rrumo/ezgmhub/actions/workflows/windows.yml"><img src="https://github.com/rrumo/ezgmhub/actions/workflows/windows.yml/badge.svg?branch=main" alt="Windows build"></a>
+</p>
+
+<p align="center">
+  <a href="https://github.com/rrumo/ezgmhub/releases/latest"><strong>Download Latest Release</strong></a> ·
+  <a href="https://rrumo.github.io/ezgmhub/">Showcase</a> ·
+  <a href="https://github.com/rrumo/ezgmhub/releases/download/v0.0.2/ezgmhub_v0.0.2.zip">v0.0.2 ZIP</a> ·
   <a href="docs/controls.md">Controls</a> ·
   <a href="README.ko.md">한국어</a>
 </p>
@@ -16,6 +23,13 @@
   <a href="docs/images/home-en.png"><img src="docs/images/home-en.png" width="74%" alt="Home with the game carousel, playtime and controller prompts"></a><a href="docs/images/sidebar-en.png"><img src="docs/images/sidebar-en.png" width="25.1%" alt="Quick Menu showing game performance and handheld controls"></a>
   <br><sub>Home and Quick Menu in demo mode. Playtime and sensor readings are simulated. Game artwork belongs to its respective owners.</sub>
 </p>
+
+## Features
+
+- **Controller-first library.** Scans Steam and Epic Games first, then GOG, Ubisoft Connect, Xbox, EA, and Battle.net. Detection depends on how each game was installed. Games still use their original launchers and accounts.
+- **In-game Quick Menu.** Press `Ctrl + Alt + A` to open the Quick Menu. Switch audio outputs or bring up the on-screen keyboard. The HUD shows FPS and frame times.
+- **Per-game TDP optimization.** On compatible hardware, Auto Optimization learns separate power limits for each game on battery and AC power.
+- **Instant replay.** Install FFmpeg, turn on **Capture → Replay Buffer**, then press `Ctrl + Alt + S` to save the last 30 seconds by default.
 
 ## Get started
 
@@ -68,12 +82,12 @@ Settings and play history stay in `%LOCALAPPDATA%\ezgmhub`. Captures go to **Vid
 
 ## Development
 
-[![Windows build](https://github.com/rrumo/ezgmhub/actions/workflows/windows.yml/badge.svg?branch=main)](https://github.com/rrumo/ezgmhub/actions/workflows/windows.yml)
-
 The desktop host uses .NET 8, WPF and WebView2. The UI uses React and TypeScript. On Windows with the .NET 8 SDK, Node.js 22 and Python 3.12, build and verify the portable ZIP from the repository root.
 
 ```powershell
 python -X utf8 scripts/release.py --zip
 ```
+
+The static showcase lives in [`site/`](site/) and is published to [GitHub Pages](https://rrumo.github.io/ezgmhub/) from `main`.
 
 [Contributing](CONTRIBUTING.md) · [Report a bug](https://github.com/rrumo/ezgmhub/issues/new?template=bug_report.yml) · [Suggest a feature](https://github.com/rrumo/ezgmhub/issues/new?template=feature_request.yml) · [MIT](LICENSE) · [Third-party notices](THIRD_PARTY_NOTICES.md)

@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ezgmhub — Controller-first game launcher for Windows handhelds</title>
+  <meta name="description" content="ezgmhub is a controller-first game launcher for Windows handhelds and PCs. Scan Steam, Epic, GOG, Xbox, EA, Ubisoft, and Battle.net libraries, open the Quick Menu in-game, and save instant replays.">
+  <meta name="theme-color" content="#f5f5f7">
+  <link rel="canonical" href="https://rrumo.github.io/ezgmhub/">
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="ezgmhub">
+  <meta property="og:description" content="A controller-first game launcher for Windows handhelds and PCs.">
+  <meta property="og:url" content="https://rrumo.github.io/ezgmhub/">
+  <meta property="og:image" content="https://rrumo.github.io/ezgmhub/assets/home-en.png">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <a class="skip" href="#main" data-i18n="skip">Skip to content</a>
+
+  <header class="nav">
+    <div class="nav-inner">
+      <a class="brand" href="#top">
+        <img src="assets/favicon.svg" width="28" height="28" alt="">
+        <span>ezgmhub</span>
+      </a>
+      <nav class="nav-links" aria-label="Primary">
+        <a href="#features" data-i18n="navFeatures">Features</a>
+        <a href="#hardware" data-i18n="navHardware">Hardware</a>
+        <a href="#start" data-i18n="navStart">Get started</a>
+      </nav>
+      <div class="nav-actions">
+        <div class="lang" role="group" aria-label="Language">
+          <button type="button" class="lang-btn" data-lang="en" aria-pressed="true">EN</button>
+          <button type="button" class="lang-btn" data-lang="ko" aria-pressed="false">한국어</button>
+        </div>
+        <a class="btn btn-ghost nav-github" href="https://github.com/rrumo/ezgmhub">
+          <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82A7.65 7.65 0 0 1 8 3.86c.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg>
+          <span>GitHub</span>
+        </a>
+      </div>
+    </div>
+  </header>
+
+  <main id="main">
+    <section class="hero" id="top">
+      <p class="kicker" data-i18n="kicker">Windows x64 · English and 한국어</p>
+      <h1 data-i18n="heroTitle">A controller-first game launcher for Windows handhelds and PCs.</h1>
+      <p class="lede" data-i18n="heroLede">Scan installed libraries, launch a game with the pad, open the Quick Menu during play, and save the last 30 seconds when FFmpeg is available.</p>
+      <div class="cta-row">
+        <a class="btn btn-primary" href="https://github.com/rrumo/ezgmhub/releases/latest">
+          <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M8.75 1.75a.75.75 0 0 0-1.5 0v7.19L5.03 6.72a.75.75 0 0 0-1.06 1.06l3.5 3.5a.75.75 0 0 0 1.06 0l3.5-3.5a.75.75 0 1 0-1.06-1.06L8.75 8.94V1.75ZM2.5 12.25a.75.75 0 0 0 0 1.5h11a.75.75 0 0 0 0-1.5h-11Z"/></svg>
+          <span data-i18n="ctaDownload">Download Latest Release</span>
+        </a>
+        <a class="btn btn-secondary" href="https://github.com/rrumo/ezgmhub">
+          <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82A7.65 7.65 0 0 1 8 3.86c.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg>
+          <span data-i18n="ctaGithub">View on GitHub</span>
+        </a>
+      </div>
+      <p class="req" data-i18n="heroReq">Requires Windows 11 or Windows 10 build 19041 or later, and the Microsoft Edge WebView2 Runtime. The portable ZIP includes .NET 8.</p>
+
+      <figure class="showcase">
+        <div class="showcase-stage">
+          <img class="shot shot-home" data-shot="home" src="assets/home-en.png" width="1120" height="680" alt="Home screen with the game carousel, playtime, and controller prompts">
+          <img class="shot shot-side" data-shot="side" src="assets/sidebar-en.png" width="380" height="680" alt="Quick Menu showing performance, brightness, and volume controls">
+        </div>
+        <figcaption data-i18n="shotCaption">Home and Quick Menu in demo mode. Playtime and sensor readings are simulated. Game artwork belongs to its respective owners.</figcaption>
+      </figure>
+    </section>
+
+    <section class="section" id="features">
+      <div class="section-head">
+        <h2 data-i18n="featuresTitle">What ezgmhub does</h2>
+        <p data-i18n="featuresLede">Library scanning, in-game controls, power tuning, and capture stay in one Windows app.</p>
+      </div>
+      <div class="feature-grid">
+        <article class="feature">
+          <div class="icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="22" height="22"><rect x="3" y="7" width="18" height="11" rx="5.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M8 12.5h3M9.5 11v3" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><circle cx="15.2" cy="11.4" r="1" fill="currentColor"/><circle cx="17.2" cy="13.4" r="1" fill="currentColor"/></svg>
+          </div>
+          <h3 data-i18n="featLibTitle">Controller-first library</h3>
+          <p data-i18n="featLibBody">Scans Steam and Epic Games first, then GOG, Ubisoft Connect, Xbox, EA, and Battle.net. Detection depends on how each game was installed. Games still use their original launchers and accounts. Missing titles can be added by dropping an .exe or .lnk onto the window.</p>
+        </article>
+        <article class="feature">
+          <div class="icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="22" height="22"><rect x="4" y="3.5" width="16" height="17" rx="3" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M8 8h8M8 12h8M8 16h5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+          </div>
+          <h3 data-i18n="featMenuTitle">In-game Quick Menu</h3>
+          <p data-i18n="featMenuBody">Press Ctrl+Alt+A during a game to open the Quick Menu. Switch audio outputs, change brightness and volume, or bring up the on-screen keyboard. Ctrl+Alt+H brings the hub back. The HUD can show FPS and frame times.</p>
+        </article>
+        <article class="feature">
+          <div class="icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="22" height="22"><path d="M13 3 6.5 13h5L11 21l6.5-10h-5L13 3Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>
+          </div>
+          <h3 data-i18n="featTdpTitle">Per-game power tuning</h3>
+          <p data-i18n="featTdpBody">On supported AMD Ryzen APUs, Auto Optimization learns separate TDP, frame-cap, and refresh-rate settings for each game on battery and on AC power. Automatic optimization is on by default on supported devices. Review Performance → Auto Optimization on first launch.</p>
+        </article>
+        <article class="feature">
+          <div class="icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="22" height="22"><rect x="3.5" y="6" width="17" height="12" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="m10 9.5 5 2.5-5 2.5v-5Z" fill="currentColor"/></svg>
+          </div>
+          <h3 data-i18n="featReplayTitle">Instant replay buffer</h3>
+          <p data-i18n="featReplayBody">Screenshots use Ctrl+Alt+P. Recording and instant replay need FFmpeg. Turn on Capture → Replay Buffer after each launch, then press Ctrl+Alt+S to save the last 30 seconds by default. Replay length can be set from 5 to 300 seconds.</p>
+        </article>
+      </div>
+    </section>
+
+    <section class="section section-alt" id="hardware">
+      <div class="section-head">
+        <h2 data-i18n="hwTitle">What works on your device</h2>
+        <p data-i18n="hwLede">Library, search, and screenshots run on Windows x64. Hardware controls depend on the device, firmware, and drivers.</p>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th data-i18n="hwColFeature">Feature</th>
+              <th data-i18n="hwColReq">Requirements</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td data-i18n="hwLib">Library, search, play history, and screenshots</td>
+              <td data-i18n="hwLibReq">Windows x64 with WebView2. English and Korean, light and dark themes.</td>
+            </tr>
+            <tr>
+              <td data-i18n="hwPad">Controller navigation and edge swipes</td>
+              <td data-i18n="hwPadReq">An XInput controller and a touchscreen, respectively.</td>
+            </tr>
+            <tr>
+              <td data-i18n="hwRec">Recording and replay</td>
+              <td data-i18n="hwRecReq">FFmpeg. Put ffmpeg.exe and ffprobe.exe in the app’s tools folder or on the Windows PATH.</td>
+            </tr>
+            <tr>
+              <td data-i18n="hwTdp">Power limits (TDP) and thermal controls</td>
+              <td data-i18n="hwTdpReq">A supported AMD Ryzen APU with PawnIO or a compatible RyzenAdj setup.</td>
+            </tr>
+            <tr>
+              <td data-i18n="hwFan">Fan curves, charge limits, RGB, and hardware buttons</td>
+              <td data-i18n="hwFanReq">Designed around AYANEO 2. Fan, charging, and lighting controls depend on firmware and PawnIO support.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="note" data-i18n="hwNote">Optional integrations include Magpie for upscaling and RTSS for frame limiting.</p>
+    </section>
+
+    <section class="section" id="start">
+      <div class="section-head">
+        <h2 data-i18n="startTitle">Get started</h2>
+        <p data-i18n="startLede">Extract the portable ZIP and run ezgmhub.exe. No installer is required.</p>
+      </div>
+      <ol class="steps">
+        <li data-i18n="start1">If ezgmhub is already running, exit it from the system tray. Extract the entire ZIP to a new folder and run ezgmhub.exe.</li>
+        <li data-i18n="start2">Select a game on Home and press A. If a game is missing, drop its executable (.exe) or shortcut (.lnk) onto the window.</li>
+        <li data-i18n="start3">Press Ctrl+Alt+A in a game to open the Quick Menu. Use Ctrl+Alt+H to bring the hub back.</li>
+      </ol>
+      <div class="cta-row">
+        <a class="btn btn-primary" href="https://github.com/rrumo/ezgmhub/releases/latest">
+          <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M8.75 1.75a.75.75 0 0 0-1.5 0v7.19L5.03 6.72a.75.75 0 0 0-1.06 1.06l3.5 3.5a.75.75 0 0 0 1.06 0l3.5-3.5a.75.75 0 1 0-1.06-1.06L8.75 8.94V1.75ZM2.5 12.25a.75.75 0 0 0 0 1.5h11a.75.75 0 0 0 0-1.5h-11Z"/></svg>
+          <span data-i18n="ctaDownload">Download Latest Release</span>
+        </a>
+        <a class="btn btn-secondary" href="https://github.com/rrumo/ezgmhub/blob/main/docs/controls.md" data-controls>
+          <span data-i18n="ctaControls">Default controls</span>
+        </a>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="footer-inner">
+      <p>ezgmhub · MIT License</p>
+      <p>
+        <a href="https://github.com/rrumo/ezgmhub">GitHub</a>
+        ·
+        <a href="https://github.com/rrumo/ezgmhub/releases">Releases</a>
+        ·
+        <a href="https://github.com/rrumo/ezgmhub/blob/main/README.md" data-readme>README</a>
+      </p>
+    </div>
+  </footer>
+
+  <script src="app.js"></script>
+</body>
+</html>
